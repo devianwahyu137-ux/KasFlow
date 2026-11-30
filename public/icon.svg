@@ -1,8 +1,64 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="112" fill="#09090B" />
-  <rect x="20" y="20" width="472" height="472" rx="96" stroke="#27272A" stroke-width="8" />
-  <rect x="112" y="156" width="288" height="200" rx="36" stroke="#10B981" stroke-width="24" />
-  <path d="M112 216H400" stroke="#10B981" stroke-width="20" stroke-linecap="round" />
-  <rect x="292" y="252" width="116" height="60" rx="22" fill="#09090B" stroke="#10B981" stroke-width="20" />
-  <circle cx="332" cy="282" r="14" fill="#10B981" />
+  <defs>
+    <radialGradient id="bg" cx="35%" cy="25%" r="85%">
+      <stop offset="0%" stop-color="#67E8F9" />
+      <stop offset="55%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#34D399" />
+    </radialGradient>
+    <linearGradient id="walletBody" x1="120" y1="200" x2="350" y2="390" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="230" y1="150" x2="365" y2="250" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FB7185" />
+      <stop offset="100%" stop-color="#F43F5E" />
+    </linearGradient>
+  </defs>
+
+  <!-- Cheerful sunlit cyan-to-mint rounded app background -->
+  <rect width="512" height="512" rx="116" fill="url(#bg)" />
+
+  <!-- Colorful banknotes peeking out -->
+  <rect x="148" y="138" width="96" height="128" rx="16" transform="rotate(-14 148 138)" fill="#FDE047" />
+  <rect x="196" y="120" width="96" height="128" rx="16" transform="rotate(-4 196 120)" fill="#60A5FA" />
+  <rect x="234" y="132" width="96" height="128" rx="16" transform="rotate(8 234 132)" fill="#6EE7B7" />
+
+  <!-- Coral payment card -->
+  <g transform="rotate(14 310 215)">
+    <rect x="236" y="170" width="144" height="92" rx="18" fill="url(#cardGrad)" />
+    <rect x="236" y="192" width="144" height="18" fill="#38BDF8" />
+    <circle cx="342" cy="242" r="10" fill="#FBBF24" />
+    <circle cx="330" cy="242" r="10" fill="#8B5CF6" fill-opacity="0.85" />
+  </g>
+
+  <!-- Centerpiece emerald wallet -->
+  <rect x="128" y="210" width="216" height="162" rx="34" fill="url(#walletBody)" />
+  <rect x="128" y="210" width="216" height="32" rx="16" fill="#22D3EE" />
+  <rect x="268" y="264" width="92" height="54" rx="26" fill="#06B6D4" />
+  <circle cx="298" cy="291" r="14" fill="#FBBF24" />
+
+  <!-- Cute pink savings piggy badge bottom-left -->
+  <ellipse cx="166" cy="364" rx="58" ry="44" fill="#F9A8D4" />
+  <circle cx="218" cy="364" r="14" fill="#F472B6" />
+  <circle cx="196" cy="352" r="5" fill="#1E293B" />
+  <rect x="128" y="394" width="18" height="22" rx="9" fill="#F472B6" />
+  <rect x="180" y="394" width="18" height="22" rx="9" fill="#F472B6" />
+  <circle cx="162" cy="316" r="18" fill="#FBBF24" stroke="#F59E0B" stroke-width="5" />
+
+  <!-- Rising rainbow growth bars bottom-right -->
+  <rect x="278" y="346" width="24" height="46" rx="7" fill="#FB7185" />
+  <rect x="310" y="328" width="24" height="64" rx="7" fill="#EC4899" />
+  <rect x="342" y="308" width="24" height="84" rx="7" fill="#8B5CF6" />
+  <rect x="374" y="280" width="24" height="112" rx="7" fill="#FACC15" />
+  <path d="M294 316L334 282L356 296L406 244" stroke="#FDBA74" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M380 242H410V272" stroke="#FDBA74" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Floating coins, heart & sparkles -->
+  <circle cx="96" cy="252" r="24" fill="#FBBF24" stroke="#F59E0B" stroke-width="5" />
+  <circle cx="394" cy="144" r="28" fill="#FBBF24" stroke="#F59E0B" stroke-width="5" />
+  <path d="M286 92C278 82 262 84 260 97C258 110 276 122 286 128C296 122 314 110 312 97C310 84 294 82 286 92Z" fill="#FB7185" />
+  <path d="M148 116L154 132L170 138L154 144L148 160L142 144L126 138L142 132Z" fill="#FEF08A" />
+  <path d="M424 198L428 210L440 214L428 218L424 230L420 218L408 214L420 210Z" fill="#FEF08A" />
+  <circle cx="104" cy="316" r="7" fill="#FEF08A" />
+  <circle cx="430" cy="312" r="7" fill="#A78BFA" />
 </svg>

@@ -72,15 +72,22 @@ export function Layout() {
   return (
     <div className="max-w-md md:max-w-3xl lg:max-w-5xl mx-auto min-h-screen bg-app md:border-x border-hairline flex flex-col">
       <header className="sticky top-0 z-30 bg-app/90 backdrop-blur-md border-b border-hairline px-3 sm:px-4 md:px-5 lg:px-6 py-2 flex items-center justify-between gap-2">
-        <div className="min-w-0 shrink">
-          <h1 className="text-base sm:text-xl font-bold tracking-tight text-primary truncate">
-            {pageTitle}
-          </h1>
-          {isHome && (
-            <p className="text-[11px] sm:text-xs text-muted truncate">
-              {getGreeting()}, <span className="font-medium text-secondary">{displayName}</span>
-            </p>
-          )}
+        <div className="flex items-center gap-2.5 min-w-0 shrink">
+          <img
+            src="/icon-192.png"
+            alt="Logo KasFlow"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl shadow-xs shrink-0 object-cover"
+          />
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-xl font-bold tracking-tight text-primary truncate">
+              {pageTitle}
+            </h1>
+            {isHome && (
+              <p className="text-[11px] sm:text-xs text-muted truncate">
+                {getGreeting()}, <span className="font-medium text-secondary">{displayName}</span>
+              </p>
+            )}
+          </div>
         </div>
 
         {/* Desktop & iPad Top-Bar Navigation (compact spacing prevents wrapping at 768px-1024px) */}

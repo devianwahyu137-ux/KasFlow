@@ -1862,4 +1862,16 @@ test('Tabunganku savings vaults, lifestyle categories, Excel/PDF modes, and expa
   assert.match(berandaSrc, /text-xl sm:text-3xl/);
   assert.match(rekeningSrc, /\+ Rekening/);
   assert.match(rekeningSrc, /\+ Tabungan/);
+
+  // Brand icon assets verification (bright, multi-element PWA/Apple/Favicon icons)
+  const iconSvg = fs.readFileSync(new URL('../public/icon.svg', import.meta.url), 'utf8');
+  assert.doesNotMatch(iconSvg, /#09090B/i);
+  assert.match(iconSvg, /radialGradient/i);
+  for (const pngFile of ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png']) {
+    const bytes = fs.readFileSync(new URL(`../public/${pngFile}`, import.meta.url));
+    assert.ok(bytes.length > 10_000, `${pngFile} should be non-trivial raster artwork`);
+    assert.equal(bytes[0], 0x89);
+    assert.equal(bytes[1], 0x50);
+  }
+  assert.match(layoutSrc, /\/icon-192\.png/);
 });

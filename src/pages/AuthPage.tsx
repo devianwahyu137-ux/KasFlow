@@ -7,7 +7,6 @@ import {
   Lock,
   Mail,
   Sparkles,
-  Wallet,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -69,9 +68,11 @@ export function AuthPage() {
     <div className="max-w-md mx-auto min-h-screen bg-app md:border-x border-hairline px-5 py-8 flex flex-col justify-between">
       <div className="space-y-6">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-surface border border-hairline shadow-card flex items-center justify-center text-income">
-            <Wallet className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
-          </div>
+          <img
+            src="/icon-192.png"
+            alt="Logo KasFlow"
+            className="w-11 h-11 rounded-2xl shadow-card shrink-0 object-cover"
+          />
           <div>
             <h1 className="text-lg font-bold tracking-tight text-primary">KasFlow</h1>
             <p className="text-xs text-muted">Catatan keuangan harian tanpa ribet</p>
