@@ -34,6 +34,7 @@ import {
   computeDailyCashflowTrend,
   computeReportSummary,
   filterTransactions,
+  RECONCILE_CATEGORY_ID,
   type OperationalScope,
 } from '../utils/reportAggregator';
 
@@ -233,9 +234,11 @@ export function LaporanPage() {
   const activeCategoryName =
     selectedCategoryId === 'all'
       ? null
-      : (summary.expenseByCategory.find((c) => c.categoryId === selectedCategoryId)?.categoryName ??
-        categoryMap[selectedCategoryId]?.name ??
-        'Tanpa Kategori');
+      : selectedCategoryId === RECONCILE_CATEGORY_ID
+        ? 'Penyesuaian Saldo'
+        : (summary.expenseByCategory.find((c) => c.categoryId === selectedCategoryId)?.categoryName ??
+          categoryMap[selectedCategoryId]?.name ??
+          'Tanpa Kategori');
 
   async function handleExportExcel() {
     setExportingKind('excel');
@@ -494,106 +497,207 @@ export function LaporanPage() {
       )}
 
       {/* Executive Summary Metrics (2x2 on mobile, 1x4 on desktop) */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-        <div className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-1">
-          <span className="text-xs text-income font-medium">Pemasukan</span>
-          <p className="text-base font-bold text-primary font-mono tabular-nums truncate">
-            {formatIDR(summary.cashflow.totalIncome)}
-          </p>
-        </div>
+      <section className="space-y-2.5">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-1">
+            <span className="text-xs text-income font-medium">Pemasukan</span>
+            <p className="text-base font-bold text-primary font-mono tabular-nums truncate">
+              {formatIDR(summary.cashflow.totalIncome)}
+            </p>
+          </div>
 
-        <div className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-1">
-          <span className="text-xs text-expense font-medium">Pengeluaran</span>
-          <p className="text-base font-bold text-primary font-mono tabular-nums truncate">
-            {formatIDR(summary.cashflow.totalExpense)}
-          </p>
-        </div>
+          <div className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-1">
+            <span className="text-xs text-expense font-medium">Pengeluaran</span>
+            <p className="text-base font-bold text-primary font-mono tabular-nums truncate">
+              {formatIDR(summary.cashflow.totalExpense)}
+            </p>
+          </div>
 
-        <div className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-1">
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-xs text-muted font-medium">Arus Kas Bersih</span>
-            <span
-              className={`text-[10px] font-mono tabular-nums font-semibold px-1.5 py-0.5 rounded-md border ${
-                summary.cashflow.savingsRate >= 20
-                  ? 'bg-income/12 border-income/30 text-income'
-                  : summary.cashflow.savingsRate < 0
-                    ? 'bg-expense/12 border-expense/30 text-expense'
-                    : 'bg-pill border-hairline text-muted'
+          <div className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-1">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-xs text-muted font-medium">Arus Kas Bersih</span>
+              <span
+                className={`text-[10px] font-mono tabular-nums font-semibold px-1.5 py-0.5 rounded-md border ${
+                  summary.cashflow.savingsRate >= 20
+                    ? 'bg-income/12 border-income/30 text-income'
+                    : summary.cashflow.savingsRate < 0
+                      ? 'bg-expense/12 border-expense/30 text-expense'
+                      : 'bg-pill border-hairline text-muted'
+                }`}
+              >
+                Rasio {summary.cashflow.savingsRate}%
+              </span>
+            </div>
+            <p
+              className={`text-base font-bold font-mono tabular-nums truncate ${
+                summary.cashflow.netCashflow > 0
+                  ? 'text-income'
+                  : summary.cashflow.netCashflow < 0
+                    ? 'text-expense'
+                    : 'text-primary'
               }`}
             >
-              Rasio {summary.cashflow.savingsRate}%
-            </span>
+              {summary.cashflow.netCashflow > 0 ? '+' : ''}
+              {formatIDR(summary.cashflow.netCashflow)}
+            </p>
           </div>
-          <p
-            className={`text-base font-bold font-mono tabular-nums truncate ${
-              summary.cashflow.netCashflow > 0
-                ? 'text-income'
-                : summary.cashflow.netCashflow < 0
-                  ? 'text-expense'
-                  : 'text-primary'
-            }`}
-          >
-            {summary.cashflow.netCashflow > 0 ? '+' : ''}
-            {formatIDR(summary.cashflow.netCashflow)}
-          </p>
+
+          <div className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-1">
+            <span className="text-xs text-transfer font-medium">Mutasi Transfer</span>
+            <p className="text-base font-bold text-primary font-mono tabular-nums truncate">
+              {formatIDR(summary.cashflow.totalTransfer)}
+            </p>
+          </div>
         </div>
 
-        <div className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-1">
-          <span className="text-xs text-transfer font-medium">Mutasi Transfer</span>
-          <p className="text-base font-bold text-primary font-mono tabular-nums truncate">
-            {formatIDR(summary.cashflow.totalTransfer)}
-          </p>
+        {/* Operational vs Non-Operational Expense Breakdown Pills */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface border border-hairline text-xs text-muted">
+            <span>Pengeluaran Operasional:</span>
+            <span className="font-mono tabular-nums font-semibold text-primary">
+              {formatIDR(summary.cashflow.operationalExpense)}
+            </span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface border border-hairline text-xs text-muted">
+            <span>Non-Operasional:</span>
+            <span className="font-mono tabular-nums font-semibold text-primary">
+              {formatIDR(summary.cashflow.nonOperationalExpense)}
+            </span>
+          </span>
         </div>
       </section>
 
-      {/* Side-by-Side Charts Row (Daily Trend BarChart + Expense Donut Chart) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-        {/* Daily Cashflow Trend Bar Chart */}
-        <section className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold text-primary">Tren Arus Kas Harian</h2>
-              <p className="text-xs text-muted">Perbandingan pemasukan &amp; pengeluaran harian</p>
-            </div>
-            <div className="flex items-center gap-3 text-[11px] text-muted shrink-0">
-              <span className="inline-flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-income" aria-hidden="true" />
-                Masuk
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-expense" aria-hidden="true" />
-                Keluar
-              </span>
-            </div>
+      {/* Daily Trend Bar Chart (Full Width) */}
+      <section className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-primary">Tren Arus Kas Harian</h2>
+            <p className="text-xs text-muted">Perbandingan pemasukan &amp; pengeluaran harian</p>
           </div>
+          <div className="flex items-center gap-3 text-[11px] text-muted shrink-0">
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-income" aria-hidden="true" />
+              Masuk
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-expense" aria-hidden="true" />
+              Keluar
+            </span>
+          </div>
+        </div>
 
-          {!hasTrendActivity ? (
-            <div className="rounded-xl bg-surface-alt border border-hairline p-6 text-center text-xs text-muted">
-              Belum ada aktivitas pemasukan atau pengeluaran pada periode ini.
-            </div>
-          ) : (
-            <div className="min-w-0 w-full h-[224px]">
+        {!hasTrendActivity ? (
+          <div className="rounded-xl bg-surface-alt border border-hairline p-6 text-center text-xs text-muted">
+            Belum ada aktivitas pemasukan atau pengeluaran pada periode ini.
+          </div>
+        ) : (
+          <div className="min-w-0 w-full h-[224px]">
+            <ResponsiveContainer width="100%" height={224} minWidth={0}>
+              <BarChart data={dailyTrend} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  vertical={false}
+                  stroke={chartTheme.grid}
+                />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fill: chartTheme.axis, fontSize: 10 }}
+                  tickLine={false}
+                  axisLine={false}
+                  minTickGap={16}
+                />
+                <YAxis
+                  tickFormatter={formatCompactAxisIDR}
+                  tick={{ fill: chartTheme.axis, fontSize: 10 }}
+                  tickLine={false}
+                  axisLine={false}
+                  width={60}
+                />
+                <Tooltip
+                  formatter={(value) => formatIDR(Number(value ?? 0))}
+                  contentStyle={{
+                    backgroundColor: chartTheme.bg,
+                    border: `1px solid ${chartTheme.border}`,
+                    borderRadius: '12px',
+                    fontSize: '12px',
+                    color: chartTheme.text,
+                  }}
+                  itemStyle={{
+                    fontFamily: 'JetBrains Mono, monospace',
+                  }}
+                  labelStyle={{ color: chartTheme.axis, marginBottom: '4px' }}
+                />
+                <Bar
+                  dataKey="income"
+                  name="Pemasukan"
+                  fill={chartTheme.income}
+                  radius={[4, 4, 0, 0]}
+                  maxBarSize={22}
+                />
+                <Bar
+                  dataKey="expense"
+                  name="Pengeluaran"
+                  fill={chartTheme.expense}
+                  radius={[4, 4, 0, 0]}
+                  maxBarSize={22}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </section>
+
+      {/* Expense Breakdown Donut Chart & Interactive Category Ranking (Side-by-Side on md+) */}
+      <section className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-primary">Distribusi Pengeluaran</h2>
+            <p className="text-xs text-muted">Ketuk kategori untuk menyaring riwayat</p>
+          </div>
+          {selectedCategoryId !== 'all' && (
+            <button
+              type="button"
+              onClick={() => setSelectedCategoryId('all')}
+              className="min-h-[40px] px-3 rounded-xl bg-surface-alt border border-hairline text-xs font-medium text-primary inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span>Reset</span>
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        {summary.expenseByCategory.length === 0 ? (
+          <div className="rounded-xl bg-surface-alt border border-hairline p-6 text-center text-xs text-muted">
+            Belum ada data pengeluaran pada filter ini.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+            <div className="md:col-span-5 relative min-w-0 w-full h-[224px]">
               <ResponsiveContainer width="100%" height={224} minWidth={0}>
-                <BarChart data={dailyTrend} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    vertical={false}
-                    stroke={chartTheme.grid}
-                  />
-                  <XAxis
-                    dataKey="label"
-                    tick={{ fill: chartTheme.axis, fontSize: 10 }}
-                    tickLine={false}
-                    axisLine={false}
-                    minTickGap={16}
-                  />
-                  <YAxis
-                    tickFormatter={formatCompactAxisIDR}
-                    tick={{ fill: chartTheme.axis, fontSize: 10 }}
-                    tickLine={false}
-                    axisLine={false}
-                    width={60}
-                  />
+                <PieChart>
+                  <Pie
+                    data={summary.expenseByCategory}
+                    dataKey="amount"
+                    nameKey="categoryName"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={58}
+                    outerRadius={84}
+                    paddingAngle={2}
+                    stroke="none"
+                  >
+                    {summary.expenseByCategory.map((item, idx) => (
+                      <Cell
+                        key={item.categoryId}
+                        fill={CHART_COLORS[idx % CHART_COLORS.length]}
+                        opacity={
+                          selectedCategoryId === 'all' || selectedCategoryId === item.categoryId
+                            ? 1
+                            : 0.35
+                        }
+                      />
+                    ))}
+                  </Pie>
                   <Tooltip
                     formatter={(value) => formatIDR(Number(value ?? 0))}
                     contentStyle={{
@@ -604,163 +708,77 @@ export function LaporanPage() {
                       color: chartTheme.text,
                     }}
                     itemStyle={{
+                      color: chartTheme.text,
                       fontFamily: 'JetBrains Mono, monospace',
                     }}
-                    labelStyle={{ color: chartTheme.axis, marginBottom: '4px' }}
                   />
-                  <Bar
-                    dataKey="income"
-                    name="Pemasukan"
-                    fill={chartTheme.income}
-                    radius={[4, 4, 0, 0]}
-                    maxBarSize={22}
-                  />
-                  <Bar
-                    dataKey="expense"
-                    name="Pengeluaran"
-                    fill={chartTheme.expense}
-                    radius={[4, 4, 0, 0]}
-                    maxBarSize={22}
-                  />
-                </BarChart>
+                </PieChart>
               </ResponsiveContainer>
-            </div>
-          )}
-        </section>
 
-        {/* Expense Breakdown Donut Chart & Interactive Category Ranking */}
-        <section className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold text-primary">Distribusi Pengeluaran</h2>
-              <p className="text-xs text-muted">Ketuk kategori untuk menyaring riwayat</p>
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-10">
+                <span className="text-[10px] text-muted">Total Keluar</span>
+                <span className="text-sm font-bold text-primary font-mono tabular-nums truncate max-w-full">
+                  {formatIDR(summary.cashflow.totalExpense)}
+                </span>
+              </div>
             </div>
-            {selectedCategoryId !== 'all' && (
-              <button
-                type="button"
-                onClick={() => setSelectedCategoryId('all')}
-                className="min-h-[40px] px-3 rounded-xl bg-surface-alt border border-hairline text-xs font-medium text-primary inline-flex items-center gap-1 cursor-pointer"
-              >
-                <span>Reset</span>
-                <X className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            )}
+
+            <div className="md:col-span-7 space-y-2">
+              {summary.expenseByCategory.map((item, idx) => {
+                const sliceColor = CHART_COLORS[idx % CHART_COLORS.length];
+                const isSelected = selectedCategoryId === item.categoryId;
+
+                return (
+                  <button
+                    key={item.categoryId}
+                    type="button"
+                    onClick={() =>
+                      setSelectedCategoryId((prev) =>
+                        prev === item.categoryId ? 'all' : item.categoryId,
+                      )
+                    }
+                    className={`w-full min-h-[48px] px-3 py-2.5 rounded-xl border flex items-center justify-between gap-3 text-left transition-all duration-150 active:scale-[0.97] cursor-pointer ${
+                      isSelected
+                        ? 'bg-pill border-primary'
+                        : 'bg-surface-alt border-hairline hover:bg-pill'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="w-8 h-8 rounded-lg border flex items-center justify-center shrink-0"
+                        style={{
+                          color: sliceColor,
+                          borderColor: `${sliceColor}40`,
+                          backgroundColor: `${sliceColor}15`,
+                        }}
+                      >
+                        <CategoryIcon name={item.icon} className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-primary truncate">
+                          {item.categoryName}
+                        </p>
+                        <p className="text-[11px] text-muted font-mono tabular-nums">
+                          {item.count} transaksi
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-md bg-surface border border-hairline text-muted">
+                        {item.percentage}%
+                      </span>
+                      <span className="text-xs font-semibold text-primary font-mono tabular-nums">
+                        {formatIDR(item.amount)}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-
-          {summary.expenseByCategory.length === 0 ? (
-            <div className="rounded-xl bg-surface-alt border border-hairline p-6 text-center text-xs text-muted">
-              Belum ada data pengeluaran pada filter ini.
-            </div>
-          ) : (
-            <>
-              <div className="relative min-w-0 w-full h-[224px]">
-                <ResponsiveContainer width="100%" height={224} minWidth={0}>
-                  <PieChart>
-                    <Pie
-                      data={summary.expenseByCategory}
-                      dataKey="amount"
-                      nameKey="categoryName"
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={58}
-                      outerRadius={84}
-                      paddingAngle={2}
-                      stroke="none"
-                    >
-                      {summary.expenseByCategory.map((item, idx) => (
-                        <Cell
-                          key={item.categoryId}
-                          fill={CHART_COLORS[idx % CHART_COLORS.length]}
-                          opacity={
-                            selectedCategoryId === 'all' || selectedCategoryId === item.categoryId
-                              ? 1
-                              : 0.35
-                          }
-                        />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      formatter={(value) => formatIDR(Number(value ?? 0))}
-                      contentStyle={{
-                        backgroundColor: chartTheme.bg,
-                        border: `1px solid ${chartTheme.border}`,
-                        borderRadius: '12px',
-                        fontSize: '12px',
-                        color: chartTheme.text,
-                      }}
-                      itemStyle={{
-                        color: chartTheme.text,
-                        fontFamily: 'JetBrains Mono, monospace',
-                      }}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
-
-                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-12">
-                  <span className="text-[10px] text-muted">Total Keluar</span>
-                  <span className="text-sm font-bold text-primary font-mono tabular-nums truncate max-w-full">
-                    {formatIDR(summary.cashflow.totalExpense)}
-                  </span>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                {summary.expenseByCategory.map((item, idx) => {
-                  const sliceColor = CHART_COLORS[idx % CHART_COLORS.length];
-                  const isSelected = selectedCategoryId === item.categoryId;
-
-                  return (
-                    <button
-                      key={item.categoryId}
-                      type="button"
-                      onClick={() =>
-                        setSelectedCategoryId((prev) =>
-                          prev === item.categoryId ? 'all' : item.categoryId,
-                        )
-                      }
-                      className={`w-full min-h-[48px] px-3 py-2.5 rounded-xl border flex items-center justify-between gap-3 text-left transition-all duration-150 active:scale-[0.97] cursor-pointer ${
-                        isSelected
-                          ? 'bg-pill border-primary'
-                          : 'bg-surface-alt border-hairline hover:bg-pill'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className="w-8 h-8 rounded-lg border flex items-center justify-center shrink-0"
-                          style={{
-                            color: sliceColor,
-                            borderColor: `${sliceColor}40`,
-                            backgroundColor: `${sliceColor}15`,
-                          }}
-                        >
-                          <CategoryIcon name={item.icon} className="w-4 h-4" />
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-xs font-medium text-primary truncate">
-                            {item.categoryName}
-                          </p>
-                          <p className="text-[11px] text-muted font-mono tabular-nums">
-                            {item.count} transaksi
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-md bg-surface border border-hairline text-muted">
-                          {item.percentage}%
-                        </span>
-                        <span className="text-xs font-semibold text-primary font-mono tabular-nums">
-                          {formatIDR(item.amount)}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
-        </section>
-      </div>
+        )}
+      </section>
 
       {/* Bottom 2-Column Breakdown + Ledger */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">

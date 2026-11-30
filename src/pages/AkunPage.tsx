@@ -3,13 +3,16 @@ import {
   AlertCircle,
   CalendarClock,
   Check,
+  ChevronDown,
   Cloud,
+  Copy,
   Database,
   Download,
   FileSpreadsheet,
   FileText,
   Loader2,
   LogOut,
+  Mail,
   Monitor,
   Moon,
   Plus,
@@ -121,6 +124,8 @@ export function AkunPage() {
   const [confirmDeleteCatId, setConfirmDeleteCatId] = useState<string | null>(null);
 
   // Cross-device sync
+  const [copiedEmail, setCopiedEmail] = useState(false);
+  const [showSwitchPanel, setShowSwitchPanel] = useState(false);
   const [syncMode, setSyncMode] = useState<'link' | 'switch'>(
     isTempLocalAccount ? 'link' : 'switch',
   );
@@ -290,6 +295,31 @@ export function AkunPage() {
     if (err) setCatError(err);
   }
 
+  async function handleCopyEmail() {
+    const emailText = user?.email;
+    if (!emailText) return;
+
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(emailText);
+      } else {
+        const el = document.createElement('textarea');
+        el.value = emailText;
+        el.setAttribute('readonly', '');
+        el.style.position = 'fixed';
+        el.style.opacity = '0';
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+      }
+      setCopiedEmail(true);
+      window.setTimeout(() => setCopiedEmail(false), 2000);
+    } catch {
+      setErrorMsg('Gagal menyalin email ke clipboard.');
+    }
+  }
+
   async function handleSyncSubmit(e: FormEvent) {
     e.preventDefault();
     if (!syncEmail.trim() || syncPassword.length < 6) {
@@ -313,6 +343,7 @@ export function AkunPage() {
           ? 'Email konfirmasi telah dikirim ke alamat baru. Buka tautan konfirmasi untuk mengaktifkan.'
           : 'Email tetap berhasil ditautkan! Data Anda siap disinkronkan di perangkat lain.',
       });
+      setSyncEmail('');
       setSyncPassword('');
     } else {
       const err = await switchAccount(syncEmail, syncPassword);
@@ -322,7 +353,9 @@ export function AkunPage() {
         return;
       }
       setSyncMsg({ type: 'ok', text: 'Berhasil masuk ke akun terdaftar dan menyinkronkan data.' });
+      setSyncEmail('');
       setSyncPassword('');
+      setShowSwitchPanel(false);
     }
   }
 
@@ -489,15 +522,54 @@ export function AkunPage() {
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-primary truncate">{displayName}</p>
                   <p className="text-[11px] text-muted font-mono truncate">
-                    {user?.email ?? '-'} • ID {user?.id.slice(0, 8) ?? '-'}
+                    ID {user?.id.slice(0, 8) ?? '-'}
                   </p>
                 </div>
               </div>
 
-              <span className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-income/12 border border-income/30 text-[11px] font-medium text-income">
+              <span
+                className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-medium ${
+                  isTempLocalAccount
+                    ? 'bg-transfer/12 border-transfer/30 text-transfer'
+                    : 'bg-income/12 border-income/30 text-income'
+                }`}
+              >
                 <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Terhubung</span>
+                <span>{isTempLocalAccount ? 'Sesi Lokal' : 'Tersinkron Cloud'}</span>
               </span>
+            </div>
+
+            {/* Active Email Verification Bar + 1-Tap Copy */}
+            <div className="rounded-xl bg-surface-alt border border-hairline px-3 py-2 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Mail className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />
+                <span className="text-xs font-mono text-primary truncate">
+                  {user?.email ?? '-'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleCopyEmail()}
+                disabled={!user?.email}
+                aria-label="Salin alamat email akun aktif"
+                className={`shrink-0 min-h-[36px] px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 transition-all duration-150 active:scale-[0.97] disabled:opacity-50 cursor-pointer ${
+                  copiedEmail
+                    ? 'bg-income/12 border-income/30 text-income'
+                    : 'bg-surface border-hairline text-primary hover:bg-pill'
+                }`}
+              >
+                {copiedEmail ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Tersalin</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
+                    <span>Salin Email</span>
+                  </>
+                )}
+              </button>
             </div>
 
             <div className="grid grid-cols-3 gap-2 pt-2 border-t border-hairline">
@@ -721,9 +793,9 @@ export function AkunPage() {
           {/* Cross-Device Permanent Account Linking */}
           <section className="rounded-2xl bg-surface border border-hairline shadow-card p-5 space-y-4">
             <div className="flex items-start justify-between gap-2">
-              <div className="space-y-1">
+              <div className="space-y-1 min-w-0">
                 <div className="flex items-center gap-2">
-                  <Cloud className="w-4 h-4 text-income" aria-hidden="true" />
+                  <Cloud className="w-4 h-4 text-income shrink-0" aria-hidden="true" />
                   <h2 className="text-sm font-semibold text-primary">
                     Sinkronisasi Lintas Perangkat
                   </h2>
@@ -731,48 +803,20 @@ export function AkunPage() {
                 <p className="text-xs text-muted leading-relaxed">
                   {isTempLocalAccount
                     ? 'Saat ini Anda memakai sesi lokal sementara. Tautkan email tetap agar data dapat dibuka dari HP atau laptop lain.'
-                    : 'Akun Anda sudah tertaut dengan email tetap. Anda dapat beralih ke akun terdaftar lain kapan saja.'}
+                    : `Akun Anda sudah tertaut dengan ${user?.email ?? 'email tetap'}. Data otomatis tersinkron di semua perangkat yang masuk dengan email ini.`}
                 </p>
               </div>
-              {isTempLocalAccount && (
-                <span className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-transfer/12 border border-transfer/30 text-transfer">
+              {isTempLocalAccount ? (
+                <span className="shrink-0 text-[10px] font-semibold px-2.5 py-1 rounded-full bg-transfer/12 border border-transfer/30 text-transfer">
                   Lokal
+                </span>
+              ) : (
+                <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-semibold px-2.5 py-1 rounded-full bg-income/12 border border-income/30 text-income">
+                  <Check className="w-3 h-3" aria-hidden="true" />
+                  <span>Tersinkron Cloud</span>
                 </span>
               )}
             </div>
-
-            {isTempLocalAccount && (
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-surface-alt border border-hairline">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSyncMode('link');
-                    setSyncMsg(null);
-                  }}
-                  className={`min-h-[44px] px-2 rounded-lg text-xs font-medium transition-all duration-150 cursor-pointer ${
-                    syncMode === 'link'
-                      ? 'bg-surface text-primary border border-hairline shadow-card'
-                      : 'text-muted hover:text-primary'
-                  }`}
-                >
-                  Tautkan Email Tetap
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSyncMode('switch');
-                    setSyncMsg(null);
-                  }}
-                  className={`min-h-[44px] px-2 rounded-lg text-xs font-medium transition-all duration-150 cursor-pointer ${
-                    syncMode === 'switch'
-                      ? 'bg-surface text-primary border border-hairline shadow-card'
-                      : 'text-muted hover:text-primary'
-                  }`}
-                >
-                  Masuk ke Akun Terdaftar
-                </button>
-              </div>
-            )}
 
             {syncMsg && (
               <div
@@ -792,40 +836,99 @@ export function AkunPage() {
               </div>
             )}
 
-            <form onSubmit={(e) => void handleSyncSubmit(e)} className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <input
-                  type="email"
-                  required
-                  value={syncEmail}
-                  onChange={(e) => setSyncEmail(e.target.value)}
-                  placeholder="email@anda.com"
-                  aria-label="Email sinkronisasi"
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-alt border border-hairline text-sm text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
-                />
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={syncPassword}
-                  onChange={(e) => setSyncPassword(e.target.value)}
-                  placeholder="Kata sandi (min. 6 karakter)"
-                  aria-label="Kata sandi sinkronisasi"
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-alt border border-hairline text-sm text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
-                />
-              </div>
-
+            {!isTempLocalAccount && (
               <button
-                type="submit"
-                disabled={syncing}
-                className="w-full min-h-[44px] rounded-xl bg-primary text-app text-xs font-semibold inline-flex items-center justify-center gap-2 transition-all duration-150 active:scale-[0.97] hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                type="button"
+                aria-expanded={showSwitchPanel}
+                onClick={() => {
+                  setShowSwitchPanel((prev) => !prev);
+                  setSyncMsg(null);
+                }}
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-alt border border-hairline text-xs font-semibold text-primary flex items-center justify-between gap-2 hover:bg-pill transition-colors cursor-pointer"
               >
-                {syncing && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
-                <span>
-                  {syncMode === 'link' ? 'Simpan & Tautkan Email Tetap' : 'Masuk ke Akun Terdaftar'}
-                </span>
+                <span>Ganti / Masuk Akun Lain</span>
+                <ChevronDown
+                  className={`w-4 h-4 text-muted transition-transform duration-150 ${
+                    showSwitchPanel ? 'rotate-180' : ''
+                  }`}
+                  aria-hidden="true"
+                />
               </button>
-            </form>
+            )}
+
+            {(isTempLocalAccount || showSwitchPanel) && (
+              <div className="space-y-3">
+                {isTempLocalAccount && (
+                  <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-surface-alt border border-hairline">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSyncMode('link');
+                        setSyncMsg(null);
+                      }}
+                      className={`min-h-[44px] px-2 rounded-lg text-xs font-medium transition-all duration-150 cursor-pointer ${
+                        syncMode === 'link'
+                          ? 'bg-surface text-primary border border-hairline shadow-card'
+                          : 'text-muted hover:text-primary'
+                      }`}
+                    >
+                      Tautkan Email Tetap
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSyncMode('switch');
+                        setSyncMsg(null);
+                      }}
+                      className={`min-h-[44px] px-2 rounded-lg text-xs font-medium transition-all duration-150 cursor-pointer ${
+                        syncMode === 'switch'
+                          ? 'bg-surface text-primary border border-hairline shadow-card'
+                          : 'text-muted hover:text-primary'
+                      }`}
+                    >
+                      Masuk ke Akun Terdaftar
+                    </button>
+                  </div>
+                )}
+
+                <form onSubmit={(e) => void handleSyncSubmit(e)} className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="email"
+                      required
+                      value={syncEmail}
+                      onChange={(e) => setSyncEmail(e.target.value)}
+                      placeholder="email@anda.com"
+                      aria-label="Email sinkronisasi"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-alt border border-hairline text-sm text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
+                    />
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      value={syncPassword}
+                      onChange={(e) => setSyncPassword(e.target.value)}
+                      placeholder="Kata sandi (min. 6 karakter)"
+                      aria-label="Kata sandi sinkronisasi"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-alt border border-hairline text-sm text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={syncing}
+                    className="w-full min-h-[44px] rounded-xl bg-primary text-app text-xs font-semibold inline-flex items-center justify-center gap-2 transition-all duration-150 active:scale-[0.97] hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                  >
+                    {syncing && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                    <span>
+                      {isTempLocalAccount && syncMode === 'link'
+                        ? 'Simpan & Tautkan Email Tetap'
+                        : 'Masuk ke Akun Terdaftar'}
+                    </span>
+                  </button>
+                </form>
+              </div>
+            )}
           </section>
 
           {/* PWA Install Card */}
@@ -938,18 +1041,18 @@ export function AkunPage() {
               onSubmit={(e) => void handleAddRecurringBill(e)}
               className="rounded-xl bg-surface-alt border border-hairline p-3.5 space-y-2.5"
             >
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <input
                   type="text"
                   required
                   value={billName}
                   onChange={(e) => setBillName(e.target.value)}
-                  placeholder="Nama tagihan (misal: Kos / Wi-Fi)"
+                  placeholder="Nama tagihan (misal: Kos/Wi-Fi)"
                   aria-label="Nama tagihan"
-                  className="sm:col-span-5 min-h-[44px] px-3 rounded-xl bg-surface border border-hairline text-xs text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
+                  className="sm:col-span-2 w-full min-h-[44px] px-3 rounded-xl bg-surface border border-hairline text-xs text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
                 />
 
-                <div className="sm:col-span-4 relative">
+                <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono text-muted">
                     Rp
                   </span>
@@ -968,7 +1071,7 @@ export function AkunPage() {
                   />
                 </div>
 
-                <div className="sm:col-span-3 relative">
+                <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[11px] text-muted">
                     Tgl
                   </span>
@@ -979,18 +1082,17 @@ export function AkunPage() {
                     required
                     value={billDueDay}
                     onChange={(e) => setBillDueDay(e.target.value)}
+                    placeholder="Jatuh tempo (1-31)"
                     aria-label="Tanggal jatuh tempo (1-31)"
-                    className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-surface border border-hairline text-xs font-mono tabular-nums text-primary focus:outline-none focus:border-primary"
+                    className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-surface border border-hairline text-xs font-mono tabular-nums text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
                   />
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                 <select
                   aria-label="Rekening pembayar"
                   value={billAccountId}
                   onChange={(e) => setBillAccountId(e.target.value)}
-                  className="sm:col-span-4 min-h-[44px] px-3 rounded-xl bg-surface border border-hairline text-xs text-primary focus:outline-none focus:border-primary"
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-surface border border-hairline text-xs text-primary focus:outline-none focus:border-primary"
                 >
                   {mainAccounts.length === 0 ? (
                     <option value="">Belum ada rekening</option>
@@ -1007,7 +1109,7 @@ export function AkunPage() {
                   aria-label="Kategori tagihan"
                   value={billCategoryId}
                   onChange={(e) => setBillCategoryId(e.target.value)}
-                  className="sm:col-span-5 min-h-[44px] px-3 rounded-xl bg-surface border border-hairline text-xs text-primary focus:outline-none focus:border-primary"
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-surface border border-hairline text-xs text-primary focus:outline-none focus:border-primary"
                 >
                   {expenseCategories.map((cat) => (
                     <option key={cat.id} value={cat.id}>
@@ -1019,7 +1121,7 @@ export function AkunPage() {
                 <button
                   type="submit"
                   disabled={savingBill}
-                  className="sm:col-span-3 min-h-[44px] rounded-xl bg-primary text-app text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90 active:scale-[0.97] transition-all disabled:opacity-50 cursor-pointer"
+                  className="sm:col-span-2 w-full min-h-[44px] rounded-xl bg-primary text-app text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90 active:scale-[0.97] transition-all disabled:opacity-50 cursor-pointer"
                 >
                   {savingBill ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />

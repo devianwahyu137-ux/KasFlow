@@ -41,8 +41,11 @@ import {
   parseIDRInput,
   supabase,
 } from '../lib/supabase';
-import type { Category } from '../types/database';
-import { computeSmartPulse } from '../utils/reportAggregator';
+import type { Category, TransactionType } from '../types/database';
+import {
+  computeMonthlyCashflowComparison,
+  computeSmartPulse,
+} from '../utils/reportAggregator';
 
 const monthYearFormatter = new Intl.DateTimeFormat('id-ID', {
   month: 'long',
@@ -89,6 +92,7 @@ export function BerandaPage() {
   const [settlingBusy, setSettlingBusy] = useState(false);
   const [settleError, setSettleError] = useState<string | null>(null);
   const [billPayPrefill, setBillPayPrefill] = useState<QuickTransactionPrefill | null>(null);
+  const [feedTypeFilter, setFeedTypeFilter] = useState<'all' | TransactionType>('all');
 
   useEffect(() => {
     if (!budgetModalOpen && !settlingItem) return;
@@ -108,11 +112,27 @@ export function BerandaPage() {
     return map;
   }, [categories]);
 
-  const recentTransactions = useMemo(() => transactions.slice(0, 25), [transactions]);
+  const filteredFeedTransactions = useMemo(
+    () =>
+      feedTypeFilter === 'all'
+        ? transactions
+        : transactions.filter((tx) => tx.type === feedTypeFilter),
+    [transactions, feedTypeFilter],
+  );
+
+  const recentTransactions = useMemo(
+    () => filteredFeedTransactions.slice(0, 25),
+    [filteredFeedTransactions],
+  );
 
   const smartPulse = useMemo(
     () => computeSmartPulse(transactions, categories),
     [transactions, categories],
+  );
+
+  const monthlyComparison = useMemo(
+    () => computeMonthlyCashflowComparison(transactions),
+    [transactions],
   );
 
   const { currentMonthLabel, safeDailyLimit, avgDailyBurn, budgetPct, remainingDaysInMonth, todayDay } =
@@ -286,24 +306,24 @@ export function BerandaPage() {
           </div>
 
           {mainAccounts.length > 0 ? (
-            <div className="flex items-center gap-2.5 overflow-x-auto pb-1 pr-2">
+            <div className="flex items-center gap-2.5 overflow-x-auto pb-1 pr-2 sm:grid sm:grid-cols-3 sm:overflow-visible sm:pb-0 sm:pr-0">
               {mainAccounts.map((acc) => {
                 const accent = acc.color ?? '#10B981';
                 return (
                   <Link
                     key={acc.id}
                     to="/rekening"
-                    className="min-h-[44px] shrink-0 min-w-[140px] rounded-xl bg-surface-alt border border-hairline px-3 py-2.5 space-y-1.5 hover:bg-pill transition-all duration-150 active:scale-[0.97]"
+                    className="min-h-[44px] shrink-0 min-w-[140px] sm:min-w-0 rounded-xl bg-surface-alt border border-hairline px-3 py-2.5 space-y-1.5 hover:bg-pill transition-all duration-150 active:scale-[0.97]"
                   >
                     <div className="flex items-center gap-2">
                       <span style={{ color: accent }}>
                         <AccountTypeIcon type={acc.type} className="w-3.5 h-3.5" />
                       </span>
-                      <span className="text-xs font-medium text-primary truncate max-w-[105px]">
+                      <span className="text-xs font-medium text-primary truncate max-w-[105px] sm:max-w-none">
                         {acc.name}
                       </span>
                     </div>
-                    <p className="text-xs font-semibold text-secondary font-mono tabular-nums">
+                    <p className="text-xs font-semibold text-secondary font-mono tabular-nums truncate">
                       {formatIDR(acc.freeBalance)}
                     </p>
                   </Link>
@@ -649,9 +669,23 @@ export function BerandaPage() {
 
           <div className="grid grid-cols-2 gap-2.5">
             <div className="rounded-xl bg-surface-alt border border-hairline p-3 space-y-1">
-              <div className="flex items-center gap-1.5 text-xs text-income">
-                <ArrowDownLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Pemasukan</span>
+              <div className="flex items-center justify-between gap-1">
+                <div className="flex items-center gap-1.5 text-xs text-income min-w-0">
+                  <ArrowDownLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">Pemasukan</span>
+                </div>
+                {monthlyComparison.incomeMomPct !== null && (
+                  <span
+                    className={`shrink-0 text-[10px] font-mono tabular-nums font-semibold px-1.5 py-0.5 rounded ${
+                      monthlyComparison.incomeMomPct >= 0
+                        ? 'bg-income/12 text-income'
+                        : 'bg-expense/12 text-expense'
+                    }`}
+                  >
+                    {monthlyComparison.incomeMomPct > 0 ? '+' : ''}
+                    {monthlyComparison.incomeMomPct}% MoM
+                  </span>
+                )}
               </div>
               <p className="text-sm font-bold text-primary font-mono tabular-nums truncate">
                 {formatIDR(monthlyIncome)}
@@ -659,12 +693,29 @@ export function BerandaPage() {
             </div>
 
             <div className="rounded-xl bg-surface-alt border border-hairline p-3 space-y-1">
-              <div className="flex items-center gap-1.5 text-xs text-expense">
-                <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Pengeluaran</span>
+              <div className="flex items-center justify-between gap-1">
+                <div className="flex items-center gap-1.5 text-xs text-expense min-w-0">
+                  <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">Pengeluaran</span>
+                </div>
+                {monthlyComparison.expenseMomPct !== null && (
+                  <span
+                    className={`shrink-0 text-[10px] font-mono tabular-nums font-semibold px-1.5 py-0.5 rounded ${
+                      monthlyComparison.expenseMomPct <= 0
+                        ? 'bg-income/12 text-income'
+                        : 'bg-expense/12 text-expense'
+                    }`}
+                  >
+                    {monthlyComparison.expenseMomPct > 0 ? '+' : ''}
+                    {monthlyComparison.expenseMomPct}% MoM
+                  </span>
+                )}
               </div>
               <p className="text-sm font-bold text-primary font-mono tabular-nums truncate">
                 {formatIDR(monthlyExpense)}
+              </p>
+              <p className="text-[11px] text-muted font-mono tabular-nums truncate">
+                Operasional: {formatIDR(monthlyOperationalExpense)}
               </p>
             </div>
           </div>
@@ -695,6 +746,37 @@ export function BerandaPage() {
           </button>
         </div>
 
+        <div
+          role="group"
+          aria-label="Filter tipe transaksi terbaru"
+          className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-surface-alt border border-hairline"
+        >
+          {(
+            [
+              { key: 'all', label: 'Semua' },
+              { key: 'expense', label: 'Keluar' },
+              { key: 'income', label: 'Masuk' },
+              { key: 'transfer', label: 'Transfer' },
+            ] as const
+          ).map(({ key, label }) => {
+            const active = feedTypeFilter === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setFeedTypeFilter(key)}
+                className={`min-h-[38px] px-2 rounded-lg text-xs font-medium whitespace-nowrap transition-all duration-150 active:scale-[0.97] cursor-pointer ${
+                  active
+                    ? 'bg-surface text-primary border border-hairline shadow-card'
+                    : 'text-muted hover:text-primary'
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+
         {combinedError && (
           <div className="rounded-xl bg-expense/12 border border-expense/30 p-3 flex items-center justify-between gap-3">
             <p className="text-xs text-expense">{combinedError}</p>
@@ -714,10 +796,19 @@ export function BerandaPage() {
           categoryMap={categoryMap}
           loading={txLoading}
           onDeleteTransaction={deleteTransaction}
-          emptyHint="Ketuk tombol + untuk mencatat pengeluaran, pemasukan, atau transfer."
+          emptyTitle={
+            feedTypeFilter === 'all'
+              ? 'Belum ada transaksi tercatat'
+              : 'Tidak ada transaksi pada filter ini'
+          }
+          emptyHint={
+            feedTypeFilter === 'all'
+              ? 'Ketuk tombol + untuk mencatat pengeluaran, pemasukan, atau transfer.'
+              : 'Pilih tab "Semua" atau catat transaksi baru terlebih dahulu.'
+          }
         />
 
-        {transactions.length > 25 && (
+        {filteredFeedTransactions.length > 25 && (
           <Link
             to="/laporan"
             className="w-full min-h-[44px] rounded-xl bg-surface-alt border border-hairline text-xs font-medium text-muted hover:text-primary flex items-center justify-center transition-all duration-150 active:scale-[0.97]"

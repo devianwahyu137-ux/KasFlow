@@ -3,6 +3,7 @@ import type { AuthError, Session, User } from '@supabase/supabase-js';
 import { emitDataChanged, isSupabaseConfigured, supabase } from '../lib/supabase';
 
 const AUTO_OWNER_STORAGE_KEY = 'kasflow_auto_owner';
+const MANUAL_LOGOUT_STORAGE_KEY = 'kasflow_manual_logout';
 const ownerEmail = import.meta.env?.VITE_OWNER_EMAIL?.trim() ?? '';
 const ownerPassword = import.meta.env?.VITE_OWNER_PASSWORD ?? '';
 const hasOwnerCredentials = Boolean(ownerEmail && ownerPassword);
@@ -61,8 +62,13 @@ function readStoredOwnerCreds(): StoredCreds | null {
     const raw = localStorage.getItem(AUTO_OWNER_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredCreds>;
-    if (typeof parsed.email === 'string' && typeof parsed.password === 'string' && parsed.email && parsed.password) {
-      return { email: parsed.email, password: parsed.password };
+    if (
+      typeof parsed.email === 'string' &&
+      typeof parsed.password === 'string' &&
+      parsed.email.trim() &&
+      parsed.password
+    ) {
+      return { email: parsed.email.trim(), password: parsed.password };
     }
     return null;
   } catch {
@@ -72,9 +78,33 @@ function readStoredOwnerCreds(): StoredCreds | null {
 
 function writeStoredOwnerCreds(creds: StoredCreds): void {
   try {
-    localStorage.setItem(AUTO_OWNER_STORAGE_KEY, JSON.stringify(creds));
+    localStorage.setItem(
+      AUTO_OWNER_STORAGE_KEY,
+      JSON.stringify({ email: creds.email.trim(), password: creds.password }),
+    );
   } catch {
     // Ignore storage quota / private mode failures gracefully.
+  }
+}
+
+function isManualLogoutActive(): boolean {
+  try {
+    return (
+      typeof sessionStorage !== 'undefined' &&
+      sessionStorage.getItem(MANUAL_LOGOUT_STORAGE_KEY) === '1'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function setManualLogoutFlag(active: boolean): void {
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    if (active) sessionStorage.setItem(MANUAL_LOGOUT_STORAGE_KEY, '1');
+    else sessionStorage.removeItem(MANUAL_LOGOUT_STORAGE_KEY);
+  } catch {
+    // Ignore restricted sessionStorage errors.
   }
 }
 
@@ -86,13 +116,18 @@ async function ensureSilentSession(
   creds: StoredCreds,
   preferSignUpFirst = false,
 ): Promise<SilentAuthOutcome> {
+  let signInErrMsg: string | null = null;
+
   if (!preferSignUpFirst) {
     const { data, error } = await supabase.auth.signInWithPassword(creds);
     if (data.session) {
       return { session: data.session, error: null, confirmEmailRequired: false };
     }
-    if (error && isConfirmEmailError(error.message)) {
-      return { session: null, error: error.message, confirmEmailRequired: true };
+    if (error) {
+      if (isConfirmEmailError(error.message)) {
+        return { session: null, error: error.message, confirmEmailRequired: true };
+      }
+      signInErrMsg = error.message;
     }
   }
 
@@ -116,7 +151,11 @@ async function ensureSilentSession(
         confirmEmailRequired: Boolean(retryError && isConfirmEmailError(retryError.message)),
       };
     }
-    return { session: null, error: signUpError.message, confirmEmailRequired: false };
+    const resolvedError =
+      signInErrMsg && /already registered/i.test(signUpError.message)
+        ? signInErrMsg
+        : signUpError.message;
+    return { session: null, error: resolvedError, confirmEmailRequired: false };
   }
 
   // signUp succeeded without session -> try signIn once; if blocked, confirm email is enabled.
@@ -157,18 +196,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
 
     async function bootstrapSession() {
-      // Step 1: Check existing persistent Supabase session.
+      // Step 1: Check existing persistent Supabase session first.
       const { data } = await supabase.auth.getSession();
       if (!active) return;
 
       if (data.session) {
+        setManualLogoutFlag(false);
         setSession(data.session);
         bootstrapped = true;
         setLoading(false);
         return;
       }
 
-      // Step 2: Try configured VITE_OWNER_EMAIL & VITE_OWNER_PASSWORD (signIn -> signUp).
+      // Respect intentional manual logout so reloads on /auth do not spawn ghost owner_xxxx accounts.
+      if (isManualLogoutActive()) {
+        bootstrapped = true;
+        setLoading(false);
+        return;
+      }
+
+      // Step 2: Prioritize VITE_OWNER_EMAIL + VITE_OWNER_PASSWORD on fresh devices.
       let lastOutcome: SilentAuthOutcome | null = null;
       if (hasOwnerCredentials) {
         lastOutcome = await ensureSilentSession({ email: ownerEmail, password: ownerPassword });
@@ -183,15 +230,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      // Step 3: Fall back to persistent localStorage auto-owner credentials.
-      if (!lastOutcome?.confirmEmailRequired) {
-        const stored = readStoredOwnerCreds();
-        const localCreds = stored ?? generateLocalOwnerCreds();
-        if (!stored) {
-          writeStoredOwnerCreds(localCreds);
+      // Step 3: Try saved kasflow_auto_owner credentials in localStorage.
+      const stored = readStoredOwnerCreds();
+      if (
+        !lastOutcome?.confirmEmailRequired &&
+        stored &&
+        (!hasOwnerCredentials || stored.email.toLowerCase() !== ownerEmail.toLowerCase())
+      ) {
+        lastOutcome = await ensureSilentSession(stored, false);
+        if (!active) return;
+        if (lastOutcome.session) {
+          setSession(lastOutcome.session);
+          setAutoLoginError(null);
+          setConfirmEmailRequired(false);
+          bootstrapped = true;
+          setLoading(false);
+          return;
         }
+      }
 
-        lastOutcome = await ensureSilentSession(localCreds, !stored);
+      // Step 4: Only generate a new owner_xxxx local account if neither env nor stored creds exist.
+      if (!hasOwnerCredentials && !stored) {
+        const localCreds = generateLocalOwnerCreds();
+        writeStoredOwnerCreds(localCreds);
+
+        lastOutcome = await ensureSilentSession(localCreds, true);
         if (!active) return;
         if (lastOutcome.session) {
           setSession(lastOutcome.session);
@@ -217,19 +280,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  async function signInWithSavedCreds(
+    email: string,
+    password: string,
+  ): Promise<AuthError | null> {
+    const trimmedEmail = email.trim();
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: trimmedEmail,
+      password,
+    });
+    if (error) {
+      if (isConfirmEmailError(error.message)) {
+        setConfirmEmailRequired(true);
+      }
+      return error;
+    }
+
+    setManualLogoutFlag(false);
+    setAutoLoginError(null);
+    setConfirmEmailRequired(false);
+    writeStoredOwnerCreds({ email: trimmedEmail, password });
+    if (data.session) {
+      setSession(data.session);
+    }
+    emitDataChanged();
+    return null;
+  }
+
   async function signIn(email: string, password: string): Promise<AuthError | null> {
     setAutoLoginError(null);
     setConfirmEmailRequired(false);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error && isConfirmEmailError(error.message)) {
-      setConfirmEmailRequired(true);
-    }
-    return error;
+    return signInWithSavedCreds(email, password);
   }
 
   async function createFreshLocalSession(): Promise<string | null> {
     setAutoLoginError(null);
     setConfirmEmailRequired(false);
+    setManualLogoutFlag(false);
     try {
       localStorage.removeItem(AUTO_OWNER_STORAGE_KEY);
     } catch {
@@ -242,6 +329,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const outcome = await ensureSilentSession(freshCreds, true);
     if (outcome.session) {
       setSession(outcome.session);
+      emitDataChanged();
       return null;
     }
 
@@ -260,39 +348,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { error: error.message, needsConfirmation: false };
     }
 
-    const updatedImmediately = data.user?.email?.toLowerCase() === trimmedEmail.toLowerCase();
-    if (updatedImmediately) {
-      writeStoredOwnerCreds({ email: trimmedEmail, password });
-      emitDataChanged();
+    setManualLogoutFlag(false);
+    writeStoredOwnerCreds({ email: trimmedEmail, password });
+    if (data.user) {
+      const updatedUser = data.user;
+      setSession((prev) => (prev ? { ...prev, user: updatedUser } : prev));
     }
+    emitDataChanged();
+
+    const updatedImmediately = data.user?.email?.toLowerCase() === trimmedEmail.toLowerCase();
     return { error: null, needsConfirmation: !updatedImmediately };
   }
 
   async function switchAccount(email: string, password: string): Promise<string | null> {
-    const trimmedEmail = email.trim();
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: trimmedEmail,
-      password,
-    });
-    if (error) {
-      return error.message;
-    }
-    if (data.session) {
-      writeStoredOwnerCreds({ email: trimmedEmail, password });
-      setSession(data.session);
-      emitDataChanged();
-    }
-    return null;
+    const error = await signInWithSavedCreds(email, password);
+    return error ? error.message : null;
   }
 
   async function signOut(): Promise<AuthError | null> {
     setAutoLoginError(null);
     setConfirmEmailRequired(false);
+    setManualLogoutFlag(true);
     const { error } = await supabase.auth.signOut();
+    if (!error) {
+      setSession(null);
+    }
     return error;
   }
 
-  const isTempLocalAccount = Boolean(session?.user?.email?.toLowerCase().startsWith('owner_'));
+  const emailLower = session?.user?.email?.toLowerCase() ?? '';
+  const isTempLocalAccount = Boolean(
+    emailLower && (emailLower.startsWith('owner_') || emailLower.endsWith('@kasflow.local')),
+  );
 
   return (
     <AuthContext.Provider

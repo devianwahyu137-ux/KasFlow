@@ -34,10 +34,20 @@ export interface KasflowPrefs {
   receivables: ReceivableItem[];
 }
 
+function isPlaceholderDisplayName(name?: string | null): boolean {
+  const trimmed = name?.trim() ?? '';
+  return !trimmed || trimmed.toLowerCase() === 'pengguna';
+}
+
+function isLocalTempEmail(email?: string | null): boolean {
+  const lower = email?.toLowerCase() ?? '';
+  return Boolean(lower && (lower.startsWith('owner_') || lower.endsWith('@kasflow.local')));
+}
+
 export function resolveDisplayName(email?: string | null, savedName?: string | null): string {
   const trimmed = savedName?.trim();
-  if (trimmed) return trimmed;
-  if (!email || email.toLowerCase().startsWith('owner_')) return 'Peds';
+  if (trimmed && !isPlaceholderDisplayName(trimmed)) return trimmed;
+  if (!email || isLocalTempEmail(email)) return 'Peds';
   return email.split('@')[0];
 }
 
@@ -160,8 +170,9 @@ function writeLocalPrefs(prefs: KasflowPrefs): void {
   }
 }
 
-// Tracks the latest cloud metadata payload hydrated so multiple hook instances never loop.
+// Tracks last hydrated cloud metadata & previous user email per uid to avoid overwriting custom names on link.
 let lastHydratedSignature = '';
+let lastSeenAccount: { id: string; email?: string | null } | null = null;
 
 export function usePreferences() {
   const { user } = useAuth();
@@ -181,6 +192,28 @@ export function usePreferences() {
     };
   }, [syncFromStorage]);
 
+  // Preserve default 'Peds' custom name when a temp @kasflow.local session links a permanent email,
+  // unless displayName was explicitly 'Pengguna'.
+  useEffect(() => {
+    if (!user) {
+      lastSeenAccount = null;
+      return;
+    }
+
+    const prev = lastSeenAccount;
+    lastSeenAccount = { id: user.id, email: user.email };
+
+    if (prev && prev.id === user.id && isLocalTempEmail(prev.email) && !isLocalTempEmail(user.email)) {
+      const local = readLocalPrefs();
+      if (!local.displayName.trim()) {
+        const preserved = { ...local, displayName: 'Peds' };
+        writeLocalPrefs(preserved);
+        setPrefs(preserved);
+        emitDataChanged();
+      }
+    }
+  }, [user]);
+
   // Hydrate preferences from Supabase user_metadata.kasflow_prefs on login / session refresh.
   useEffect(() => {
     const cloudRaw = user?.user_metadata?.kasflow_prefs as Partial<KasflowPrefs> | undefined;
@@ -191,9 +224,15 @@ export function usePreferences() {
     lastHydratedSignature = signature;
 
     const local = readLocalPrefs();
+    const cloudName = typeof cloudRaw.displayName === 'string' ? cloudRaw.displayName.trim() : '';
+    const mergedDisplayName = !isPlaceholderDisplayName(local.displayName)
+      ? isPlaceholderDisplayName(cloudName)
+        ? local.displayName
+        : cloudName
+      : cloudName || local.displayName;
+
     const merged: KasflowPrefs = {
-      displayName:
-        typeof cloudRaw.displayName === 'string' ? cloudRaw.displayName.trim() : local.displayName,
+      displayName: mergedDisplayName,
       monthlyBudget:
         typeof cloudRaw.monthlyBudget === 'number' && Number.isFinite(cloudRaw.monthlyBudget)
           ? Math.max(0, Math.trunc(cloudRaw.monthlyBudget))

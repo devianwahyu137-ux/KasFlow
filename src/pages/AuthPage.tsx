@@ -15,7 +15,7 @@ import { isSupabaseConfigured } from '../lib/supabase';
 function translateAuthError(message: string): string {
   const lower = message.toLowerCase();
   if (lower.includes('invalid login credentials')) {
-    return 'Kredensial masuk tidak cocok dengan akun di Supabase.';
+    return 'Email atau kata sandi tidak cocok dengan akun di Supabase.';
   }
   if (lower.includes('unable to validate email')) {
     return 'Format email tidak valid.';
@@ -31,21 +31,11 @@ export function AuthPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [authAction, setAuthAction] = useState<'signin' | 'local' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const visibleError = errorMsg ?? (autoLoginError ? translateAuthError(autoLoginError) : null);
-
-  async function handleAutoRescue() {
-    if (!isSupabaseConfigured) return;
-    setSubmitting(true);
-    setErrorMsg(null);
-    const err = await createFreshLocalSession();
-    if (err) {
-      setErrorMsg(translateAuthError(err));
-    }
-    setSubmitting(false);
-  }
+  const busy = authAction !== null;
 
   async function handleManualSignIn(e: FormEvent) {
     e.preventDefault();
@@ -57,11 +47,22 @@ export function AuthPage() {
       return;
     }
 
-    setSubmitting(true);
+    setAuthAction('signin');
     setErrorMsg(null);
     const error = await signIn(trimmedEmail, password);
     if (error) setErrorMsg(translateAuthError(error.message));
-    setSubmitting(false);
+    setAuthAction(null);
+  }
+
+  async function handleAutoRescue() {
+    if (!isSupabaseConfigured) return;
+    setAuthAction('local');
+    setErrorMsg(null);
+    const err = await createFreshLocalSession();
+    if (err) {
+      setErrorMsg(translateAuthError(err));
+    }
+    setAuthAction(null);
   }
 
   return (
@@ -91,9 +92,9 @@ export function AuthPage() {
 
         <div className="rounded-2xl bg-surface border border-hairline shadow-card p-5 space-y-4">
           <div className="space-y-1">
-            <h2 className="text-base font-semibold text-primary">Masuk ke KasFlow</h2>
+            <h2 className="text-base font-semibold text-primary">Masuk dengan Akun Terdaftar</h2>
             <p className="text-xs text-muted">
-              Buat sesi lokal otomatis untuk langsung masuk tanpa form pendaftaran.
+              Masuk memakai email yang sudah tertaut untuk menyinkronkan data lintas perangkat.
             </p>
           </div>
 
@@ -118,79 +119,90 @@ export function AuthPage() {
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={() => void handleAutoRescue()}
-            disabled={submitting || !isSupabaseConfigured}
-            className="w-full min-h-[48px] rounded-xl bg-income text-white dark:text-[#09090B] text-sm font-semibold flex items-center justify-center gap-2 transition-all duration-150 active:scale-[0.97] hover:opacity-90 disabled:opacity-50 disabled:pointer-events-none cursor-pointer"
-          >
-            {submitting ? (
-              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <Sparkles className="w-4 h-4" strokeWidth={2} aria-hidden="true" />
-            )}
-            <span>{submitting ? 'Menyiapkan sesi...' : 'Buat Sesi Lokal Otomatis'}</span>
-          </button>
+          <form onSubmit={(e) => void handleManualSignIn(e)} className="space-y-3">
+            <div className="relative">
+              <Mail
+                className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                id="auth-email"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="nama@email.com"
+                aria-label="Alamat Email"
+                className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl bg-surface-alt border border-hairline text-sm text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
+              />
+            </div>
 
-          <details className="pt-2 border-t border-hairline">
-            <summary className="min-h-[44px] flex items-center text-xs font-medium text-muted hover:text-primary cursor-pointer select-none">
-              Atau masuk manual dengan email yang sudah ada
-            </summary>
-
-            <form onSubmit={handleManualSignIn} className="space-y-3 pt-2">
-              <div className="relative">
-                <Mail
-                  className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                  aria-hidden="true"
-                />
-                <input
-                  id="auth-email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="nama@email.com"
-                  aria-label="Alamat Email"
-                  className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl bg-surface-alt border border-hairline text-sm text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
-                />
-              </div>
-
-              <div className="relative">
-                <Lock
-                  className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                  aria-hidden="true"
-                />
-                <input
-                  id="auth-password"
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Kata sandi"
-                  aria-label="Kata Sandi"
-                  className="w-full min-h-[44px] pl-10 pr-12 rounded-xl bg-surface-alt border border-hairline text-sm text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                  className="min-h-[44px] min-w-[44px] absolute right-0 top-1/2 -translate-y-1/2 flex items-center justify-center text-muted hover:text-primary cursor-pointer"
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-
+            <div className="relative">
+              <Lock
+                className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                id="auth-password"
+                type={showPassword ? 'text' : 'password'}
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Kata sandi"
+                aria-label="Kata Sandi"
+                className="w-full min-h-[44px] pl-10 pr-12 rounded-xl bg-surface-alt border border-hairline text-sm text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
+              />
               <button
-                type="submit"
-                disabled={submitting || !isSupabaseConfigured}
-                className="w-full min-h-[44px] rounded-xl bg-primary text-app text-xs font-semibold hover:opacity-90 transition-all duration-150 active:scale-[0.97] disabled:opacity-50 cursor-pointer"
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                className="min-h-[44px] min-w-[44px] absolute right-0 top-1/2 -translate-y-1/2 flex items-center justify-center text-muted hover:text-primary cursor-pointer"
               >
-                Masuk Manual
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
-            </form>
-          </details>
+            </div>
+
+            <button
+              type="submit"
+              disabled={busy || !isSupabaseConfigured}
+              className="w-full min-h-[48px] rounded-xl bg-income text-white dark:text-[#09090B] text-sm font-semibold flex items-center justify-center gap-2 transition-all duration-150 active:scale-[0.97] hover:opacity-90 disabled:opacity-50 disabled:pointer-events-none cursor-pointer"
+            >
+              {authAction === 'signin' && (
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+              )}
+              <span>
+                {authAction === 'signin' ? 'Memverifikasi akun...' : 'Masuk dengan Akun Terdaftar'}
+              </span>
+            </button>
+          </form>
+
+          <div className="flex items-center gap-3 pt-1">
+            <div className="h-px flex-1 bg-hairline" />
+            <span className="text-[11px] font-medium text-muted">atau</span>
+            <div className="h-px flex-1 bg-hairline" />
+          </div>
+
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => void handleAutoRescue()}
+              disabled={busy || !isSupabaseConfigured}
+              className="w-full min-h-[44px] rounded-xl bg-surface-alt border border-hairline text-primary text-xs font-semibold flex items-center justify-center gap-2 transition-all duration-150 active:scale-[0.97] hover:bg-pill disabled:opacity-50 disabled:pointer-events-none cursor-pointer"
+            >
+              {authAction === 'local' ? (
+                <Loader2 className="w-4 h-4 animate-spin text-income" aria-hidden="true" />
+              ) : (
+                <Sparkles className="w-4 h-4 text-income" strokeWidth={2} aria-hidden="true" />
+              )}
+              <span>{authAction === 'local' ? 'Menyiapkan sesi...' : 'Buat Sesi Lokal Baru'}</span>
+            </button>
+            <p className="text-[11px] text-muted text-center leading-relaxed">
+              Mulai cepat tanpa mendaftar email, dapat ditautkan ke email tetap kapan saja di menu
+              Akun.
+            </p>
+          </div>
         </div>
       </div>
 

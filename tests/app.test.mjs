@@ -18,6 +18,7 @@ import { exportBankStatementPdf } from '../src/utils/pdfStatementExporter.ts';
 import {
   buildBankStatementLedger,
   computeDailyCashflowTrend,
+  computeMonthlyCashflowComparison,
   computeReportSummary,
   computeSmartPulse,
   filterTransactions,
@@ -116,10 +117,13 @@ test('zero-friction auto-auth config and simplified fallback AuthPage are in pla
   assert.match(authHook, /VITE_OWNER_EMAIL/);
   assert.match(authHook, /VITE_OWNER_PASSWORD/);
   assert.match(authHook, /kasflow_auto_owner/);
+  assert.match(authHook, /kasflow_manual_logout/);
+  assert.match(authHook, /@kasflow\.local/);
   assert.match(authHook, /signInWithPassword/);
 
   const authPage = fs.readFileSync(new URL('../src/pages/AuthPage.tsx', import.meta.url), 'utf8');
-  assert.match(authPage, /Buat Sesi Lokal Otomatis/);
+  assert.match(authPage, /Masuk dengan Akun Terdaftar/);
+  assert.match(authPage, /Buat Sesi Lokal Baru/);
   assert.match(authPage, /Confirm email/);
   assert.doesNotMatch(authPage, /cek kotak masuk|Daftar Akun/i);
 });
@@ -429,18 +433,50 @@ test('exportFinancialReportXlsx builds a valid 4-sheet workbook with accurate to
   );
 
   const summarySheet = parsed.getWorksheet('Ringkasan Laporan');
+  const unwrap = (v) => (v && typeof v === 'object' && 'result' in v ? v.result : v);
   const cashflowTotals = new Map();
+  const cashflowFormulas = new Map();
   summarySheet.eachRow((row) => {
     const label = row.getCell(1).value;
     if (typeof label === 'string') {
-      cashflowTotals.set(label, row.getCell(2).value);
+      const rawVal = row.getCell(2).value;
+      cashflowTotals.set(label, unwrap(rawVal));
+      if (rawVal && typeof rawVal === 'object' && 'formula' in rawVal) {
+        cashflowFormulas.set(label, rawVal.formula);
+      }
     }
   });
   assert.equal(cashflowTotals.get('Total Pemasukan'), 1500000);
   assert.equal(cashflowTotals.get('Total Pengeluaran'), 120000);
   assert.equal(cashflowTotals.get('Arus Kas Bersih'), 1380000);
   assert.equal(cashflowTotals.get('Total Mutasi Transfer'), 400000);
+  assert.equal(cashflowFormulas.get('Arus Kas Bersih'), 'B8-B9');
+  assert.match(cashflowFormulas.get('Total Pemasukan'), /^SUMIF\(/);
+  assert.match(cashflowFormulas.get('Rasio Tabungan (%)'), /^IF\(B8>0,\(B8-B9\)\/B8,0\)$/);
   assert.equal(summarySheet.getRow(8).getCell(2).numFmt, IDR_EXCEL_FORMAT);
+
+  // Columns D-G on Ringkasan Laporan must have minimum width >= 20 and all A-I cols explicit widths
+  for (let col = 4; col <= 7; col += 1) {
+    assert.ok((summarySheet.getColumn(col).width ?? 0) >= 20, `Col ${col} too narrow`);
+  }
+  for (let col = 1; col <= 9; col += 1) {
+    assert.ok((summarySheet.getColumn(col).width ?? 0) >= 14, `Col ${col} missing width`);
+  }
+
+  // Rekap Kategori uses live =SUM(...) and percentage formulas
+  const categorySheet = parsed.getWorksheet('Rekap Kategori');
+  let foundSumFormula = false;
+  categorySheet.eachRow((row) => {
+    const label = row.getCell(2).value;
+    if (label === 'Total Pengeluaran') {
+      const sumFormula = row.getCell(4).value;
+      assert.ok(sumFormula && typeof sumFormula === 'object' && 'formula' in sumFormula);
+      assert.match(sumFormula.formula, /^SUM\(/);
+      assert.equal(sumFormula.result, 120000);
+      foundSumFormula = true;
+    }
+  });
+  assert.ok(foundSumFormula);
 
   const pocketSheet = parsed.getWorksheet('Target & Pocket');
   assert.equal(pocketSheet.getRow(2).getCell(1).value, 'Pocket Sepatu');
@@ -845,4 +881,134 @@ test('cloud preferences sync and filtered PDF statement labeling are wired', asy
     isFilteredView: true,
   });
   assert.ok(filteredPdf.getNumberOfPages() >= 1);
+});
+
+test('vercel.json SPA rewrite and AkunPage cloud sync polish are configured', () => {
+  const vercelRaw = fs.readFileSync(new URL('../vercel.json', import.meta.url), 'utf8');
+  const vercelCfg = JSON.parse(vercelRaw);
+  assert.deepEqual(vercelCfg, {
+    rewrites: [{ source: '/(.*)', destination: '/index.html' }],
+  });
+
+  const akunPage = fs.readFileSync(new URL('../src/pages/AkunPage.tsx', import.meta.url), 'utf8');
+  assert.match(akunPage, /Salin Email/);
+  assert.match(akunPage, /Tersalin/);
+  assert.match(akunPage, /Tersinkron Cloud/);
+  assert.match(akunPage, /Ganti \/ Masuk Akun Lain/);
+});
+
+test('Smart Pulse prior-week guard, trimmed trend timeline, MoM comparison, and 1-page PDF statement', async () => {
+  const now = new Date(2026, 10, 30, 12, 0, 0);
+  const categories = [
+    { id: 'cat-makan', user_id: 'u1', name: 'Makan & Minum', type: 'expense', icon: 'utensils', created_at: '2026-11-25T00:00:00Z' },
+  ];
+
+  // Without prior-week history (>7 days ago), Smart Pulse must not show week-over-week comparison
+  const recentOnlyTxs = [
+    {
+      id: 'r1',
+      user_id: 'u1',
+      type: 'expense',
+      amount: 50000,
+      account_id: 'a1',
+      to_account_id: null,
+      category_id: 'cat-makan',
+      is_operational: true,
+      note: 'Makan',
+      source: 'web',
+      external_ref_id: null,
+      transaction_date: new Date(2026, 10, 28, 10, 0, 0).toISOString(),
+      created_at: '2026-11-28T10:00:00Z',
+    },
+  ];
+  const recentPulse = computeSmartPulse(recentOnlyTxs, categories, now);
+  assert.doesNotMatch(recentPulse.text, /dibanding minggu lalu/);
+  assert.match(recentPulse.text, /Makan & Minum/);
+
+  // Trimmed leading empty days in computeDailyCashflowTrend (1 Nov..30 Nov with first tx on 25 Nov => trims Nov 1..23, shows 7 days Nov 24..30)
+  const singleLateTx = [
+    {
+      ...recentOnlyTxs[0],
+      transaction_date: new Date(2026, 10, 25, 10, 0, 0).toISOString(),
+    },
+  ];
+  const trimmedTrend = computeDailyCashflowTrend(singleLateTx, '2026-11-01', '2026-11-30');
+  assert.equal(trimmedTrend.length, 7);
+  assert.equal(trimmedTrend[0].dateKey, '2026-11-24');
+  assert.equal(trimmedTrend[6].dateKey, '2026-11-30');
+
+  // MoM comparison calculates % only when prev month history exists
+  const momTxs = [
+    {
+      ...recentOnlyTxs[0],
+      id: 'curr-inc',
+      type: 'income',
+      amount: 1200000,
+      transaction_date: new Date(2026, 10, 10, 10, 0, 0).toISOString(),
+    },
+    {
+      ...recentOnlyTxs[0],
+      id: 'prev-inc',
+      type: 'income',
+      amount: 1000000,
+      transaction_date: new Date(2026, 9, 10, 10, 0, 0).toISOString(),
+    },
+  ];
+  const mom = computeMonthlyCashflowComparison(momTxs, now);
+  assert.equal(mom.hasPrevMonthData, true);
+  assert.equal(mom.incomeMomPct, 20);
+  assert.equal(mom.expenseMomPct, null);
+
+  // PDF contains fixed "Mutasi Internal" spelling and fits 18 monthly txs on 1 page
+  const pdfSrc = fs.readFileSync(
+    new URL('../src/utils/pdfStatementExporter.ts', import.meta.url),
+    'utf8',
+  );
+  assert.doesNotMatch(pdfSrc, /Mutasi Intermal/);
+  assert.match(pdfSrc, /Mutasi Internal/);
+
+  const accounts = [
+    {
+      id: 'a1',
+      user_id: 'u1',
+      name: 'Bank Jago',
+      type: 'bank',
+      parent_account_id: null,
+      pocket_type: 'main',
+      target_amount: 0,
+      balance: 2000000,
+      color: '#10B981',
+      icon: 'landmark',
+      is_archived: false,
+      created_at: '2026-11-01T00:00:00Z',
+    },
+  ];
+  const batchTxs = Array.from({ length: 18 }, (_, i) => ({
+    ...recentOnlyTxs[0],
+    id: `tx-${i + 1}`,
+    amount: 25000,
+    note: `Transaksi ${i + 1}`,
+    transaction_date: new Date(2026, 10, i + 1, 10, 0, 0).toISOString(),
+  }));
+  const statement = buildBankStatementLedger({
+    allTransactions: batchTxs,
+    filteredTransactions: batchTxs,
+    targetAccounts: accounts,
+    startDate: '2026-11-01',
+    endDate: '2026-11-30',
+    allAccounts: accounts,
+    allCategories: categories,
+  });
+  const summary = computeReportSummary(batchTxs, accounts, categories);
+  const compactPdf = await exportBankStatementPdf({
+    statement,
+    summary,
+    pockets: [],
+    allAccounts: accounts,
+    ownerName: 'Peds',
+    periodLabel: 'Nov 2026',
+    accountLabel: 'Semua Rekening',
+    scopeLabel: 'Semua',
+  });
+  assert.equal(compactPdf.getNumberOfPages(), 1);
 });

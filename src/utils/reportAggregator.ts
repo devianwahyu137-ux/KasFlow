@@ -4,6 +4,13 @@ import type { Account, AccountType, Category, Transaction } from '../types/datab
 export type OperationalScope = 'all' | 'operational' | 'non_operational';
 
 export const UNCATEGORIZED_ID = '__uncategorized__';
+export const RECONCILE_CATEGORY_ID = '__reconcile__';
+
+export function isBalanceAdjustmentTx(
+  tx: Pick<Transaction, 'category_id' | 'note'>,
+): boolean {
+  return tx.category_id === null && tx.note?.trim() === 'Penyesuaian Saldo';
+}
 
 export interface TransactionFilters {
   startDate?: Date | string | null;
@@ -43,6 +50,10 @@ export interface ReportSummary {
   cashflow: {
     totalIncome: number;
     totalExpense: number;
+    operationalIncome: number;
+    nonOperationalIncome: number;
+    operationalExpense: number;
+    nonOperationalExpense: number;
     netCashflow: number;
     totalTransfer: number;
     savingsRate: number;
@@ -125,8 +136,10 @@ export function filterTransactions(
     if (filters.operationalScope === 'non_operational' && tx.is_operational) return false;
 
     if (filters.categoryId && filters.categoryId !== 'all') {
-      if (filters.categoryId === UNCATEGORIZED_ID) {
-        if (tx.category_id !== null) return false;
+      if (filters.categoryId === RECONCILE_CATEGORY_ID) {
+        if (!isBalanceAdjustmentTx(tx)) return false;
+      } else if (filters.categoryId === UNCATEGORIZED_ID) {
+        if (tx.category_id !== null || isBalanceAdjustmentTx(tx)) return false;
       } else if (tx.category_id !== filters.categoryId) {
         return false;
       }
@@ -156,13 +169,23 @@ function buildCategoryBreakdown(
   const buckets = new Map<string, { amount: number; count: number }>();
 
   for (const tx of rows) {
-    const key = tx.category_id ?? UNCATEGORIZED_ID;
+    const key = tx.category_id ?? (isBalanceAdjustmentTx(tx) ? RECONCILE_CATEGORY_ID : UNCATEGORIZED_ID);
     const prev = buckets.get(key) ?? { amount: 0, count: 0 };
     buckets.set(key, { amount: prev.amount + tx.amount, count: prev.count + 1 });
   }
 
   return Array.from(buckets.entries())
     .map(([key, stats]) => {
+      if (key === RECONCILE_CATEGORY_ID) {
+        return {
+          categoryId: RECONCILE_CATEGORY_ID,
+          categoryName: 'Penyesuaian Saldo',
+          icon: 'tag',
+          amount: stats.amount,
+          count: stats.count,
+          percentage: total > 0 ? Math.round((stats.amount / total) * 1000) / 10 : 0,
+        };
+      }
       const cat = key === UNCATEGORIZED_ID ? undefined : categoryMap.get(key);
       return {
         categoryId: key,
@@ -186,6 +209,10 @@ export function computeReportSummary(
 
   let totalIncome = 0;
   let totalExpense = 0;
+  let operationalIncome = 0;
+  let nonOperationalIncome = 0;
+  let operationalExpense = 0;
+  let nonOperationalExpense = 0;
   let totalTransfer = 0;
   const incomeRows: Transaction[] = [];
   const expenseRows: Transaction[] = [];
@@ -207,10 +234,14 @@ export function computeReportSummary(
     const amt = Number(tx.amount) || 0;
     if (tx.type === 'income') {
       totalIncome += amt;
+      if (tx.is_operational) operationalIncome += amt;
+      else nonOperationalIncome += amt;
       incomeRows.push(tx);
       ensureFlow(tx.account_id).incomeIn += amt;
     } else if (tx.type === 'expense') {
       totalExpense += amt;
+      if (tx.is_operational) operationalExpense += amt;
+      else nonOperationalExpense += amt;
       expenseRows.push(tx);
       ensureFlow(tx.account_id).expenseOut += amt;
     } else if (tx.type === 'transfer') {
@@ -270,6 +301,10 @@ export function computeReportSummary(
     cashflow: {
       totalIncome,
       totalExpense,
+      operationalIncome,
+      nonOperationalIncome,
+      operationalExpense,
+      nonOperationalExpense,
       netCashflow,
       totalTransfer,
       savingsRate,
@@ -277,6 +312,56 @@ export function computeReportSummary(
     expenseByCategory: buildCategoryBreakdown(expenseRows, totalExpense, categoryMap),
     incomeByCategory: buildCategoryBreakdown(incomeRows, totalIncome, categoryMap),
     accountBreakdown,
+  };
+}
+
+export interface MonthlyCashflowComparison {
+  incomeMomPct: number | null;
+  expenseMomPct: number | null;
+  hasPrevMonthData: boolean;
+}
+
+export function computeMonthlyCashflowComparison(
+  transactions: Transaction[],
+  now = new Date(),
+): MonthlyCashflowComparison {
+  const currStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0).getTime();
+  const currEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999).getTime();
+  const prevStart = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0, 0).getTime();
+  const prevEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999).getTime();
+
+  let currIncome = 0;
+  let currExpense = 0;
+  let prevIncome = 0;
+  let prevExpense = 0;
+  let hasPrevMonthData = false;
+
+  for (const tx of transactions) {
+    if (tx.type === 'transfer') continue;
+    const ms = new Date(tx.transaction_date).getTime();
+    if (!Number.isFinite(ms)) continue;
+    const amt = Number(tx.amount) || 0;
+
+    if (ms >= currStart && ms <= currEnd) {
+      if (tx.type === 'income') currIncome += amt;
+      else if (tx.type === 'expense') currExpense += amt;
+    } else if (ms >= prevStart && ms <= prevEnd) {
+      hasPrevMonthData = true;
+      if (tx.type === 'income') prevIncome += amt;
+      else if (tx.type === 'expense') prevExpense += amt;
+    }
+  }
+
+  return {
+    incomeMomPct:
+      hasPrevMonthData && prevIncome > 0
+        ? Math.round(((currIncome - prevIncome) / prevIncome) * 100)
+        : null,
+    expenseMomPct:
+      hasPrevMonthData && prevExpense > 0
+        ? Math.round(((currExpense - prevExpense) / prevExpense) * 100)
+        : null,
+    hasPrevMonthData,
   };
 }
 
@@ -302,15 +387,19 @@ export function computeSmartPulse(
 
   let currWeekOp = 0;
   let prevWeekOp = 0;
+  let hasPriorWeekHistory = false;
 
   for (const tx of transactions) {
-    if (tx.type !== 'expense' || !tx.is_operational) continue;
     const ms = new Date(tx.transaction_date).getTime();
+    if (!Number.isFinite(ms)) continue;
+    if (ms < currStart) hasPriorWeekHistory = true;
+
+    if (tx.type !== 'expense' || !tx.is_operational) continue;
     if (ms >= currStart && ms <= currEnd) currWeekOp += tx.amount;
     else if (ms >= prevStart && ms <= prevEnd) prevWeekOp += tx.amount;
   }
 
-  if (currWeekOp > 0 && prevWeekOp > 0) {
+  if (hasPriorWeekHistory && currWeekOp > 0 && prevWeekOp > 0) {
     const pct = Math.round(((currWeekOp - prevWeekOp) / prevWeekOp) * 100);
     if (pct <= -3) {
       return {
@@ -338,7 +427,20 @@ export function computeSmartPulse(
     [],
     categories,
   );
+  const monthOpSummary = computeReportSummary(
+    monthTxs.filter((tx) => tx.is_operational),
+    [],
+    categories,
+  );
   const monthSummary = computeReportSummary(monthTxs, [], categories);
+
+  if (monthOpSummary.expenseByCategory.length > 0) {
+    const top = monthOpSummary.expenseByCategory[0];
+    return {
+      text: `Pos operasional utama bulan ini: ${top.categoryName} (${top.percentage}% · ${formatIDR(top.amount)}).`,
+      tone: 'neutral',
+    };
+  }
 
   if (monthSummary.expenseByCategory.length > 0) {
     const top = monthSummary.expenseByCategory[0];
@@ -350,7 +452,7 @@ export function computeSmartPulse(
 
   if (monthSummary.cashflow.totalIncome > 0) {
     return {
-      text: `Total pemasukan bulan ini tercatat ${formatIDR(monthSummary.cashflow.totalIncome)}.`,
+      text: `Total pemasukan bulan ini tercatat ${formatIDR(monthSummary.cashflow.totalIncome)} (Rasio Tabungan ${monthSummary.cashflow.savingsRate}%).`,
       tone: 'positive',
     };
   }
@@ -425,11 +527,38 @@ export function computeDailyCashflowTrend(
   const endDay = parseLocalCalendarDay(endDate);
 
   if (startDay && endDay && endDay.getTime() >= startDay.getTime()) {
-    const dayCount = Math.round((endDay.getTime() - startDay.getTime()) / 86_400_000) + 1;
-    if (dayCount <= 62) {
+    const rawDayCount = Math.round((endDay.getTime() - startDay.getTime()) / 86_400_000) + 1;
+    if (rawDayCount <= 62) {
+      // Trim empty leading zero-bar days before the user's first recorded transaction,
+      // expanding backward up to 7 days minimum from endDay so short histories stay balanced.
+      let effectiveStart = startDay;
+      const activeKeys = Array.from(byDate.keys()).sort();
+      if (activeKeys.length > 0 && rawDayCount > 7) {
+        const firstActiveDay = parseLocalCalendarDay(activeKeys[0]);
+        if (firstActiveDay && firstActiveDay.getTime() > startDay.getTime()) {
+          const minBalancedStart = new Date(
+            endDay.getFullYear(),
+            endDay.getMonth(),
+            endDay.getDate() - 6,
+          );
+          const candidate =
+            firstActiveDay.getTime() < minBalancedStart.getTime()
+              ? firstActiveDay
+              : minBalancedStart;
+          effectiveStart =
+            candidate.getTime() > startDay.getTime() ? candidate : startDay;
+        }
+      }
+
+      const dayCount =
+        Math.round((endDay.getTime() - effectiveStart.getTime()) / 86_400_000) + 1;
       const points: DailyCashflowPoint[] = [];
       for (let i = 0; i < dayCount; i += 1) {
-        const d = new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + i);
+        const d = new Date(
+          effectiveStart.getFullYear(),
+          effectiveStart.getMonth(),
+          effectiveStart.getDate() + i,
+        );
         const dateKey = getLocalDateKey(d);
         const stats = byDate.get(dateKey) ?? { income: 0, expense: 0 };
         points.push({
@@ -594,7 +723,9 @@ export function buildBankStatementLedger(params: {
           : 'Transfer'
         : tx.category_id
           ? (categoryById.get(tx.category_id)?.name ?? 'Tanpa Kategori')
-          : 'Tanpa Kategori';
+          : isBalanceAdjustmentTx(tx)
+            ? 'Penyesuaian Saldo'
+            : 'Tanpa Kategori';
 
     const description = tx.note?.trim() || categoryName;
 

@@ -62,36 +62,35 @@ export async function exportBankStatementPdf(
 
   // Top emerald accent bar
   doc.setFillColor(5, 150, 105);
-  doc.rect(0, 0, pageWidth, 3.5, 'F');
+  doc.rect(0, 0, pageWidth, 3, 'F');
 
-  // Kop Laporan (Left Brand + Right Metadata)
+  // Kop Laporan (Compact Header so 15-25 rows stay on Page 1)
   doc.setTextColor(15, 23, 42);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(14);
-  doc.text('KASFLOW E-STATEMENT', marginX, 14);
+  doc.setFontSize(13);
+  doc.text('KASFLOW E-STATEMENT', marginX, 11.5);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
+  doc.setFontSize(8);
   doc.setTextColor(71, 85, 105);
-  doc.text('Laporan Mutasi & Rekapitulasi Keuangan Pribadi', marginX, 19.5);
+  doc.text('Laporan Mutasi & Rekapitulasi Keuangan Pribadi', marginX, 16.5);
 
   const metaLines = [
     `Pemilik: ${ownerName}`,
     `Periode: ${periodLabel}`,
-    `Rekening: ${accountLabel}`,
-    `Cakupan: ${scopeLabel}`,
+    `Rekening: ${accountLabel} · Cakupan: ${scopeLabel}`,
     `Dicetak: ${printedAtFormatter.format(new Date())}`,
   ];
-  doc.setFontSize(7.8);
-  let metaY = 10.5;
+  doc.setFontSize(7.4);
+  let metaY = 9.5;
   for (const line of metaLines) {
     doc.text(line, pageWidth - marginX, metaY, { align: 'right' });
-    metaY += 4.2;
+    metaY += 3.8;
   }
 
   doc.setDrawColor(226, 232, 240);
   doc.setLineWidth(0.3);
-  doc.line(marginX, 32, pageWidth - marginX, 32);
+  doc.line(marginX, 26.5, pageWidth - marginX, 26.5);
 
   // 5-Metric Executive Summary Strip
   const openingLabel =
@@ -108,8 +107,8 @@ export async function exportBankStatementPdf(
     { label: 'Saldo Akhir Periode', value: pdfIDR(statement.closingBalance), color: [15, 23, 42] as const },
   ];
 
-  const boxY = 36;
-  const boxH = 16;
+  const boxY = 29;
+  const boxH = 13.5;
   const boxW = contentWidth / 5;
 
   metrics.forEach((m, idx) => {
@@ -119,54 +118,94 @@ export async function exportBankStatementPdf(
     doc.rect(x, boxY, boxW, boxH, 'FD');
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.6);
+    doc.setFontSize(6.4);
     doc.setTextColor(100, 116, 139);
-    doc.text(m.label, x + 2.5, boxY + 5.5);
+    doc.text(m.label, x + 2.2, boxY + 4.8);
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.2);
+    doc.setFontSize(7.8);
     doc.setTextColor(m.color[0], m.color[1], m.color[2]);
-    doc.text(m.value, x + 2.5, boxY + 12.2, { maxWidth: boxW - 4.5 });
+    doc.text(m.value, x + 2.2, boxY + 10.5, { maxWidth: boxW - 4.4 });
   });
 
-  // Section 1: Rincian Mutasi Transaksi
-  let cursorY = 60;
+  // Operational vs Non-Operational & Savings Rate Sub-Strip
+  const opBarY = 44;
+  const opBarH = 6.5;
+  doc.setFillColor(241, 245, 249);
+  doc.setDrawColor(226, 232, 240);
+  doc.rect(marginX, opBarY, contentWidth, opBarH, 'FD');
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.1);
+  doc.setTextColor(51, 65, 85);
+  doc.text(
+    `Pengeluaran Operasional: ${pdfIDR(summary.cashflow.operationalExpense)}`,
+    marginX + 2.5,
+    opBarY + 4.3,
+  );
+  doc.text(
+    `Pengeluaran Non-Operasional: ${pdfIDR(summary.cashflow.nonOperationalExpense)}`,
+    marginX + contentWidth * 0.39,
+    opBarY + 4.3,
+  );
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
+  doc.setTextColor(15, 23, 42);
+  doc.text(
+    `Rasio Tabungan: ${summary.cashflow.savingsRate}%`,
+    pageWidth - marginX - 2.5,
+    opBarY + 4.3,
+    { align: 'right' },
+  );
+
+  // Section 1: Rincian Mutasi Transaksi (Single-Line Compact Rows)
+  let cursorY = 56;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.2);
   doc.setTextColor(15, 23, 42);
   doc.text('1. Rincian Mutasi Transaksi', marginX, cursorY);
 
   const ledgerBody =
     statement.rows.length > 0
       ? statement.rows.map((row) => {
+          const compactDate = row.time ? `${row.date} · ${row.time}` : row.date;
+          const isTransferNoteCustom =
+            row.description &&
+            row.description !== 'Mutasi Internal' &&
+            row.description !== 'Transfer';
           const detailText = row.isInternalTransfer
-            ? `${row.description}\n(Mutasi Internal: ${pdfIDR(row.amount)})`
+            ? isTransferNoteCustom
+              ? `Transfer: ${row.accountLabel} · ${row.description}`
+              : `Transfer: ${row.accountLabel}`
             : row.description !== row.categoryName
-              ? `${row.description}\n${row.categoryName}`
+              ? `${row.categoryName} · ${row.description}`
               : row.categoryName;
 
           return [
-            `${row.date}\n${row.time}`,
+            compactDate,
             detailText,
-            row.accountLabel,
-            row.debit > 0 ? pdfIDR(row.debit) : '-',
-            row.credit > 0 ? pdfIDR(row.credit) : '-',
+            row.isInternalTransfer ? 'Mutasi Internal' : row.accountLabel,
+            row.isInternalTransfer
+              ? `(${pdfIDR(row.amount)})`
+              : row.debit > 0
+                ? pdfIDR(row.debit)
+                : '-',
+            row.isInternalTransfer ? '-' : row.credit > 0 ? pdfIDR(row.credit) : '-',
             pdfIDR(row.runningBalance),
           ];
         })
       : [['-', 'Tidak ada mutasi transaksi pada periode ini', '-', '-', '-', pdfIDR(statement.closingBalance)]];
 
   autoTable(doc, {
-    startY: cursorY + 3,
-    margin: { left: marginX, right: marginX, bottom: 18 },
+    startY: cursorY + 2.2,
+    margin: { left: marginX, right: marginX, bottom: 15 },
     showHead: 'everyPage',
     head: [['Tanggal', 'Keterangan & Kategori', 'Rekening', 'Debit (Keluar)', 'Kredit (Masuk)', 'Saldo Berjalan']],
     body: ledgerBody,
     styles: {
       font: 'helvetica',
-      fontSize: 7.5,
+      fontSize: 6.9,
       textColor: [15, 23, 42],
-      cellPadding: 2.2,
+      cellPadding: { top: 1.25, right: 1.6, bottom: 1.25, left: 1.6 },
       lineColor: [226, 232, 240],
       lineWidth: 0.2,
       valign: 'middle',
@@ -175,39 +214,43 @@ export async function exportBankStatementPdf(
       fillColor: [15, 23, 42],
       textColor: [250, 250, 250],
       fontStyle: 'bold',
-      fontSize: 7.5,
+      fontSize: 7,
+      cellPadding: { top: 1.6, right: 1.6, bottom: 1.6, left: 1.6 },
     },
     alternateRowStyles: {
       fillColor: [248, 250, 252],
     },
     columnStyles: {
-      0: { cellWidth: 23 },
-      1: { cellWidth: 50 },
-      2: { cellWidth: 33 },
-      3: { cellWidth: 25, halign: 'right' },
-      4: { cellWidth: 25, halign: 'right' },
-      5: { cellWidth: 26, halign: 'right', fontStyle: 'bold' },
+      0: { cellWidth: 28 },
+      1: { cellWidth: 52 },
+      2: { cellWidth: 30 },
+      3: { cellWidth: 23.5, halign: 'right' },
+      4: { cellWidth: 23.5, halign: 'right' },
+      5: { cellWidth: 25, halign: 'right', fontStyle: 'bold' },
     },
     didParseCell: (data) => {
       if (data.section !== 'body') return;
       const text = String(data.cell.raw ?? '');
       if (data.column.index === 3 && text !== '-') {
-        data.cell.styles.textColor = [225, 29, 72];
+        // Parenthesized internal transfer amounts stay muted slate instead of red debit.
+        data.cell.styles.textColor = text.startsWith('(') ? [100, 116, 139] : [225, 29, 72];
       } else if (data.column.index === 4 && text !== '-') {
         data.cell.styles.textColor = [5, 150, 105];
+      } else if (data.column.index === 2 && text === 'Mutasi Internal') {
+        data.cell.styles.textColor = [100, 116, 139];
       }
     },
   });
 
   // Section 2: Rekapitulasi Pengeluaran & Pemasukan per Kategori
-  cursorY = getLastTableY(doc, cursorY + 20) + 9;
-  if (cursorY > pageHeight - 36) {
+  cursorY = getLastTableY(doc, cursorY + 14) + 5.5;
+  if (cursorY > pageHeight - 28) {
     doc.addPage();
-    cursorY = 18;
+    cursorY = 16;
   }
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
+  doc.setFontSize(9.2);
   doc.setTextColor(15, 23, 42);
   doc.text('2. Rekapitulasi Pengeluaran & Pemasukan per Kategori', marginX, cursorY);
 
@@ -229,8 +272,8 @@ export async function exportBankStatementPdf(
   ];
 
   autoTable(doc, {
-    startY: cursorY + 3,
-    margin: { left: marginX, right: marginX, bottom: 18 },
+    startY: cursorY + 2.2,
+    margin: { left: marginX, right: marginX, bottom: 15 },
     showHead: 'everyPage',
     head: [['Kategori', 'Tipe', 'Frekuensi', 'Total Nominal', 'Porsi (%)']],
     body:
@@ -239,9 +282,9 @@ export async function exportBankStatementPdf(
         : [['Belum ada data kategori pada filter ini', '-', '-', '-', '-']],
     styles: {
       font: 'helvetica',
-      fontSize: 7.5,
+      fontSize: 6.9,
       textColor: [15, 23, 42],
-      cellPadding: 2.2,
+      cellPadding: { top: 1.25, right: 1.6, bottom: 1.25, left: 1.6 },
       lineColor: [226, 232, 240],
       lineWidth: 0.2,
     },
@@ -249,27 +292,29 @@ export async function exportBankStatementPdf(
       fillColor: [241, 245, 249],
       textColor: [15, 23, 42],
       fontStyle: 'bold',
+      fontSize: 7,
+      cellPadding: { top: 1.5, right: 1.6, bottom: 1.5, left: 1.6 },
     },
     columnStyles: {
-      0: { cellWidth: 68 },
-      1: { cellWidth: 28 },
-      2: { cellWidth: 22, halign: 'right' },
+      0: { cellWidth: 74 },
+      1: { cellWidth: 26 },
+      2: { cellWidth: 20, halign: 'right' },
       3: { cellWidth: 40, halign: 'right' },
-      4: { cellWidth: 24, halign: 'right' },
+      4: { cellWidth: 22, halign: 'right' },
     },
   });
 
   // Section 3: Status Target & Pocket Aktif
   const activePockets = pockets.filter((p) => !p.is_archived);
   if (activePockets.length > 0) {
-    cursorY = getLastTableY(doc, cursorY + 20) + 9;
-    if (cursorY > pageHeight - 36) {
+    cursorY = getLastTableY(doc, cursorY + 14) + 5.5;
+    if (cursorY > pageHeight - 28) {
       doc.addPage();
-      cursorY = 18;
+      cursorY = 16;
     }
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
+    doc.setFontSize(9.2);
     doc.setTextColor(15, 23, 42);
     doc.text('3. Status Target & Pocket Aktif', marginX, cursorY);
 
@@ -293,16 +338,16 @@ export async function exportBankStatementPdf(
     });
 
     autoTable(doc, {
-      startY: cursorY + 3,
-      margin: { left: marginX, right: marginX, bottom: 18 },
+      startY: cursorY + 2.2,
+      margin: { left: marginX, right: marginX, bottom: 15 },
       showHead: 'everyPage',
       head: [['Nama Pocket', 'Rekening Induk', 'Jenis', 'Terkumpul', 'Target', 'Progres (%)']],
       body: pocketBody,
       styles: {
         font: 'helvetica',
-        fontSize: 7.5,
+        fontSize: 6.9,
         textColor: [15, 23, 42],
-        cellPadding: 2.2,
+        cellPadding: { top: 1.25, right: 1.6, bottom: 1.25, left: 1.6 },
         lineColor: [226, 232, 240],
         lineWidth: 0.2,
       },
@@ -310,6 +355,8 @@ export async function exportBankStatementPdf(
         fillColor: [241, 245, 249],
         textColor: [15, 23, 42],
         fontStyle: 'bold',
+        fontSize: 7,
+        cellPadding: { top: 1.5, right: 1.6, bottom: 1.5, left: 1.6 },
       },
       columnStyles: {
         0: { cellWidth: 44 },
@@ -328,13 +375,13 @@ export async function exportBankStatementPdf(
     doc.setPage(page);
     doc.setDrawColor(226, 232, 240);
     doc.setLineWidth(0.25);
-    doc.line(marginX, pageHeight - 13, pageWidth - marginX, pageHeight - 13);
+    doc.line(marginX, pageHeight - 11.5, pageWidth - marginX, pageHeight - 11.5);
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
+    doc.setFontSize(7.2);
     doc.setTextColor(100, 116, 139);
-    doc.text('Dokumen dihasilkan otomatis oleh KasFlow', marginX, pageHeight - 8);
-    doc.text(`Halaman ${page} dari ${totalPages}`, pageWidth - marginX, pageHeight - 8, {
+    doc.text('Dokumen dihasilkan otomatis oleh KasFlow', marginX, pageHeight - 7);
+    doc.text(`Halaman ${page} dari ${totalPages}`, pageWidth - marginX, pageHeight - 7, {
       align: 'right',
     });
   }
