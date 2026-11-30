@@ -1,0 +1,330 @@
+import { useCallback, useEffect, useState } from 'react';
+import { DATA_CHANGED_EVENT, emitDataChanged, isSupabaseConfigured, supabase } from '../lib/supabase';
+import { useAuth } from './useAuth';
+
+export const DISPLAY_NAME_KEY = 'kasflow_display_name';
+export const MONTHLY_BUDGET_KEY = 'kasflow_monthly_budget';
+export const CATEGORY_BUDGETS_KEY = 'kasflow_category_budgets';
+export const RECURRING_BILLS_KEY = 'kasflow_recurring_bills';
+export const RECEIVABLES_KEY = 'kasflow_receivables';
+
+export interface RecurringBill {
+  id: string;
+  name: string;
+  amount: number;
+  dueDay: number;
+  accountId: string;
+  categoryId: string | null;
+}
+
+export interface ReceivableItem {
+  id: string;
+  personName: string;
+  amount: number;
+  note: string;
+  createdAt: string;
+  settled: boolean;
+}
+
+export interface KasflowPrefs {
+  displayName: string;
+  monthlyBudget: number;
+  categoryBudgets: Record<string, number>;
+  recurringBills: RecurringBill[];
+  receivables: ReceivableItem[];
+}
+
+export function resolveDisplayName(email?: string | null, savedName?: string | null): string {
+  const trimmed = savedName?.trim();
+  if (trimmed) return trimmed;
+  if (!email || email.toLowerCase().startsWith('owner_')) return 'Peds';
+  return email.split('@')[0];
+}
+
+function generateId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function sanitizeCategoryBudgets(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object') return {};
+  const clean: Record<string, number> = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    const num = Number(val);
+    if (Number.isFinite(num) && num > 0) clean[key] = Math.trunc(num);
+  }
+  return clean;
+}
+
+function sanitizeBills(raw: unknown): RecurringBill[] {
+  if (!Array.isArray(raw)) return [];
+  const list: RecurringBill[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<RecurringBill>;
+    const amount = Number(obj.amount);
+    const dueDay = Math.min(31, Math.max(1, Math.trunc(Number(obj.dueDay) || 1)));
+    if (typeof obj.name === 'string' && obj.name.trim() && Number.isFinite(amount) && amount > 0) {
+      list.push({
+        id: typeof obj.id === 'string' && obj.id ? obj.id : generateId(),
+        name: obj.name.trim(),
+        amount: Math.trunc(amount),
+        dueDay,
+        accountId: typeof obj.accountId === 'string' ? obj.accountId : '',
+        categoryId: typeof obj.categoryId === 'string' && obj.categoryId ? obj.categoryId : null,
+      });
+    }
+  }
+  return list;
+}
+
+function sanitizeReceivables(raw: unknown): ReceivableItem[] {
+  if (!Array.isArray(raw)) return [];
+  const list: ReceivableItem[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<ReceivableItem>;
+    const amount = Number(obj.amount);
+    if (
+      typeof obj.personName === 'string' &&
+      obj.personName.trim() &&
+      Number.isFinite(amount) &&
+      amount > 0
+    ) {
+      list.push({
+        id: typeof obj.id === 'string' && obj.id ? obj.id : generateId(),
+        personName: obj.personName.trim(),
+        amount: Math.trunc(amount),
+        note: typeof obj.note === 'string' ? obj.note : '',
+        createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : new Date().toISOString(),
+        settled: Boolean(obj.settled),
+      });
+    }
+  }
+  return list;
+}
+
+function readLocalPrefs(): KasflowPrefs {
+  try {
+    const displayName = localStorage.getItem(DISPLAY_NAME_KEY)?.trim() ?? '';
+    const rawBudget = localStorage.getItem(MONTHLY_BUDGET_KEY);
+    const budgetNum = rawBudget ? Number(rawBudget) : 0;
+    const monthlyBudget = Number.isFinite(budgetNum) && budgetNum > 0 ? Math.trunc(budgetNum) : 0;
+    const rawCatBudgets = localStorage.getItem(CATEGORY_BUDGETS_KEY);
+    const categoryBudgets = rawCatBudgets ? sanitizeCategoryBudgets(JSON.parse(rawCatBudgets)) : {};
+    const rawBills = localStorage.getItem(RECURRING_BILLS_KEY);
+    const recurringBills = rawBills ? sanitizeBills(JSON.parse(rawBills)) : [];
+    const rawRec = localStorage.getItem(RECEIVABLES_KEY);
+    const receivables = rawRec ? sanitizeReceivables(JSON.parse(rawRec)) : [];
+    return { displayName, monthlyBudget, categoryBudgets, recurringBills, receivables };
+  } catch {
+    return {
+      displayName: '',
+      monthlyBudget: 0,
+      categoryBudgets: {},
+      recurringBills: [],
+      receivables: [],
+    };
+  }
+}
+
+function writeLocalPrefs(prefs: KasflowPrefs): void {
+  try {
+    if (prefs.displayName) localStorage.setItem(DISPLAY_NAME_KEY, prefs.displayName);
+    else localStorage.removeItem(DISPLAY_NAME_KEY);
+
+    if (prefs.monthlyBudget > 0) localStorage.setItem(MONTHLY_BUDGET_KEY, String(prefs.monthlyBudget));
+    else localStorage.removeItem(MONTHLY_BUDGET_KEY);
+
+    if (Object.keys(prefs.categoryBudgets).length > 0) {
+      localStorage.setItem(CATEGORY_BUDGETS_KEY, JSON.stringify(prefs.categoryBudgets));
+    } else {
+      localStorage.removeItem(CATEGORY_BUDGETS_KEY);
+    }
+
+    if (prefs.recurringBills.length > 0) {
+      localStorage.setItem(RECURRING_BILLS_KEY, JSON.stringify(prefs.recurringBills));
+    } else {
+      localStorage.removeItem(RECURRING_BILLS_KEY);
+    }
+
+    if (prefs.receivables.length > 0) {
+      localStorage.setItem(RECEIVABLES_KEY, JSON.stringify(prefs.receivables));
+    } else {
+      localStorage.removeItem(RECEIVABLES_KEY);
+    }
+  } catch {
+    // Ignore storage quota or private-mode errors gracefully.
+  }
+}
+
+// Tracks the latest cloud metadata payload hydrated so multiple hook instances never loop.
+let lastHydratedSignature = '';
+
+export function usePreferences() {
+  const { user } = useAuth();
+  const [prefs, setPrefs] = useState<KasflowPrefs>(() => readLocalPrefs());
+  const [syncingPrefs, setSyncingPrefs] = useState(false);
+
+  const syncFromStorage = useCallback(() => {
+    setPrefs(readLocalPrefs());
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener(DATA_CHANGED_EVENT, syncFromStorage);
+    window.addEventListener('storage', syncFromStorage);
+    return () => {
+      window.removeEventListener(DATA_CHANGED_EVENT, syncFromStorage);
+      window.removeEventListener('storage', syncFromStorage);
+    };
+  }, [syncFromStorage]);
+
+  // Hydrate preferences from Supabase user_metadata.kasflow_prefs on login / session refresh.
+  useEffect(() => {
+    const cloudRaw = user?.user_metadata?.kasflow_prefs as Partial<KasflowPrefs> | undefined;
+    if (!user || !cloudRaw || typeof cloudRaw !== 'object') return;
+
+    const signature = `${user.id}:${JSON.stringify(cloudRaw)}`;
+    if (signature === lastHydratedSignature) return;
+    lastHydratedSignature = signature;
+
+    const local = readLocalPrefs();
+    const merged: KasflowPrefs = {
+      displayName:
+        typeof cloudRaw.displayName === 'string' ? cloudRaw.displayName.trim() : local.displayName,
+      monthlyBudget:
+        typeof cloudRaw.monthlyBudget === 'number' && Number.isFinite(cloudRaw.monthlyBudget)
+          ? Math.max(0, Math.trunc(cloudRaw.monthlyBudget))
+          : local.monthlyBudget,
+      categoryBudgets:
+        cloudRaw.categoryBudgets !== undefined
+          ? sanitizeCategoryBudgets(cloudRaw.categoryBudgets)
+          : local.categoryBudgets,
+      recurringBills:
+        cloudRaw.recurringBills !== undefined
+          ? sanitizeBills(cloudRaw.recurringBills)
+          : local.recurringBills,
+      receivables:
+        cloudRaw.receivables !== undefined
+          ? sanitizeReceivables(cloudRaw.receivables)
+          : local.receivables,
+    };
+
+    writeLocalPrefs(merged);
+    setPrefs(merged);
+    emitDataChanged();
+  }, [user]);
+
+  async function commitPrefs(updater: (current: KasflowPrefs) => KasflowPrefs): Promise<string | null> {
+    const next = updater(readLocalPrefs());
+    writeLocalPrefs(next);
+    setPrefs(next);
+    if (user) {
+      lastHydratedSignature = `${user.id}:${JSON.stringify(next)}`;
+    }
+    emitDataChanged();
+
+    if (!user || !isSupabaseConfigured) return null;
+
+    setSyncingPrefs(true);
+    const { error } = await supabase.auth.updateUser({
+      data: { kasflow_prefs: next },
+    });
+    setSyncingPrefs(false);
+    return error ? error.message : null;
+  }
+
+  function saveDisplayName(nextName: string): Promise<string | null> {
+    const trimmed = nextName.trim();
+    return commitPrefs((curr) => ({ ...curr, displayName: trimmed }));
+  }
+
+  function saveMonthlyBudget(amount: number): Promise<string | null> {
+    const safe = Number.isFinite(amount) && amount > 0 ? Math.trunc(amount) : 0;
+    return commitPrefs((curr) => ({ ...curr, monthlyBudget: safe }));
+  }
+
+  function saveCategoryBudget(categoryId: string, amount: number): Promise<string | null> {
+    const safe = Number.isFinite(amount) && amount > 0 ? Math.trunc(amount) : 0;
+    return commitPrefs((curr) => {
+      const nextBudgets = { ...curr.categoryBudgets };
+      if (safe > 0) nextBudgets[categoryId] = safe;
+      else delete nextBudgets[categoryId];
+      return { ...curr, categoryBudgets: nextBudgets };
+    });
+  }
+
+  function addRecurringBill(input: Omit<RecurringBill, 'id'>): Promise<string | null> {
+    const bill: RecurringBill = {
+      id: generateId(),
+      name: input.name.trim(),
+      amount: Math.max(1, Math.trunc(input.amount)),
+      dueDay: Math.min(31, Math.max(1, Math.trunc(input.dueDay))),
+      accountId: input.accountId,
+      categoryId: input.categoryId,
+    };
+    return commitPrefs((curr) => ({
+      ...curr,
+      recurringBills: [...curr.recurringBills, bill],
+    }));
+  }
+
+  function deleteRecurringBill(id: string): Promise<string | null> {
+    return commitPrefs((curr) => ({
+      ...curr,
+      recurringBills: curr.recurringBills.filter((b) => b.id !== id),
+    }));
+  }
+
+  function addReceivable(input: {
+    personName: string;
+    amount: number;
+    note?: string;
+  }): Promise<string | null> {
+    const item: ReceivableItem = {
+      id: generateId(),
+      personName: input.personName.trim(),
+      amount: Math.max(1, Math.trunc(input.amount)),
+      note: input.note?.trim() ?? '',
+      createdAt: new Date().toISOString(),
+      settled: false,
+    };
+    return commitPrefs((curr) => ({
+      ...curr,
+      receivables: [item, ...curr.receivables],
+    }));
+  }
+
+  function settleReceivable(id: string): Promise<string | null> {
+    return commitPrefs((curr) => ({
+      ...curr,
+      receivables: curr.receivables.map((r) => (r.id === id ? { ...r, settled: true } : r)),
+    }));
+  }
+
+  function deleteReceivable(id: string): Promise<string | null> {
+    return commitPrefs((curr) => ({
+      ...curr,
+      receivables: curr.receivables.filter((r) => r.id !== id),
+    }));
+  }
+
+  return {
+    savedDisplayName: prefs.displayName,
+    monthlyBudget: prefs.monthlyBudget,
+    categoryBudgets: prefs.categoryBudgets,
+    recurringBills: prefs.recurringBills,
+    receivables: prefs.receivables,
+    syncingPrefs,
+    saveDisplayName,
+    saveMonthlyBudget,
+    saveCategoryBudget,
+    addRecurringBill,
+    deleteRecurringBill,
+    addReceivable,
+    settleReceivable,
+    deleteReceivable,
+  };
+}

@@ -1,0 +1,848 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import ExcelJS from 'exceljs';
+import {
+  formatIDR,
+  formatThousandInput,
+  formatTransactionGroupLabel,
+  getLocalDateKey,
+  getPocketProgress,
+  parseIDRInput,
+} from '../src/lib/supabase.ts';
+import {
+  exportFinancialReportXlsx,
+  IDR_EXCEL_FORMAT,
+} from '../src/utils/excelExporter.ts';
+import { exportBankStatementPdf } from '../src/utils/pdfStatementExporter.ts';
+import {
+  buildBankStatementLedger,
+  computeDailyCashflowTrend,
+  computeReportSummary,
+  computeSmartPulse,
+  filterTransactions,
+} from '../src/utils/reportAggregator.ts';
+
+test('formatIDR formats Indonesian Rupiah and guards invalid/negative-zero inputs', () => {
+  const norm = (s) => s.replace(/\u00a0/g, ' ');
+  assert.equal(norm(formatIDR(0)), 'Rp 0');
+  assert.equal(norm(formatIDR(-0)), 'Rp 0');
+  assert.equal(norm(formatIDR(NaN)), 'Rp 0');
+  assert.equal(norm(formatIDR(Infinity)), 'Rp 0');
+  assert.equal(norm(formatIDR(150000)), 'Rp 150.000');
+  assert.equal(norm(formatIDR(-25000)), '-Rp 25.000');
+});
+
+test('parseIDRInput and formatThousandInput handle Indonesian dot separators cleanly', () => {
+  assert.equal(parseIDRInput(''), 0);
+  assert.equal(parseIDRInput('Rp 150.000'), 150000);
+  assert.equal(parseIDRInput('25.000abc'), 25000);
+  assert.equal(parseIDRInput('0'), 0);
+
+  assert.equal(formatThousandInput(0), '');
+  assert.equal(formatThousandInput(0, true), '0');
+  assert.equal(formatThousandInput(150000), '150.000');
+  assert.equal(formatThousandInput(2500), '2.500');
+});
+
+test('local date grouping labels Hari Ini, Kemarin, and older Indonesian dates', () => {
+  const now = new Date(2026, 10, 30, 14, 0, 0);
+  assert.equal(formatTransactionGroupLabel(getLocalDateKey(now), now), 'Hari Ini');
+
+  const yesterday = new Date(2026, 10, 29, 23, 30, 0);
+  assert.equal(formatTransactionGroupLabel(getLocalDateKey(yesterday), now), 'Kemarin');
+
+  const older = new Date(2026, 10, 20, 9, 0, 0);
+  assert.match(formatTransactionGroupLabel(getLocalDateKey(older), now), /20 Nov 2026/);
+});
+
+test('001_initial_schema.sql includes required tables, RLS, and 12 seeded categories', () => {
+  const sql = fs.readFileSync(
+    new URL('../supabase/migrations/001_initial_schema.sql', import.meta.url),
+    'utf8',
+  );
+
+  for (const table of ['public.accounts', 'public.categories', 'public.transactions']) {
+    assert.match(sql, new RegExp(`create table if not exists ${table}`, 'i'));
+    assert.match(sql, new RegExp(`alter table ${table} enable row level security`, 'i'));
+  }
+
+  for (const cat of [
+    'Makan & Minum',
+    'Kopi & Jajan',
+    'Transportasi',
+    'Tagihan & Kos',
+    'Belanja & Gaya Hidup',
+    'Sedekah & Sosial',
+    'Biaya Admin Bank',
+    'Pemasukan Utama',
+    'Profit Trading & Investasi',
+    'Bonus & Cashback',
+    'Lainnya',
+  ]) {
+    assert.ok(sql.includes(`'${cat}'`), `Missing seeded category: ${cat}`);
+  }
+  assert.match(sql, /on_auth_user_created/);
+});
+
+test('002_sprint2_transactions_rpc.sql defines SECURITY INVOKER atomic RPCs and grants', () => {
+  const sql = fs.readFileSync(
+    new URL('../supabase/migrations/002_sprint2_transactions_rpc.sql', import.meta.url),
+    'utf8',
+  );
+
+  for (const fn of [
+    'public.record_transaction',
+    'public.delete_transaction_and_revert',
+    'public.reconcile_account_balance',
+  ]) {
+    assert.match(sql, new RegExp(`create or replace function ${fn}`, 'i'));
+    assert.match(sql, new RegExp(`grant execute on function ${fn}`, 'i'));
+  }
+
+  assert.match(sql, /security invoker/i);
+  assert.match(sql, /Biaya Admin Bank/);
+  assert.match(sql, /Biaya Admin Transfer/);
+  assert.match(sql, /p_pass_through_expense/);
+  assert.match(sql, /Penyesuaian Saldo/);
+});
+
+test('zero-friction auto-auth config and simplified fallback AuthPage are in place', () => {
+  const envExample = fs.readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
+  assert.match(envExample, /^VITE_OWNER_EMAIL=/m);
+  assert.match(envExample, /^VITE_OWNER_PASSWORD=/m);
+
+  const authHook = fs.readFileSync(new URL('../src/hooks/useAuth.tsx', import.meta.url), 'utf8');
+  assert.match(authHook, /VITE_OWNER_EMAIL/);
+  assert.match(authHook, /VITE_OWNER_PASSWORD/);
+  assert.match(authHook, /kasflow_auto_owner/);
+  assert.match(authHook, /signInWithPassword/);
+
+  const authPage = fs.readFileSync(new URL('../src/pages/AuthPage.tsx', import.meta.url), 'utf8');
+  assert.match(authPage, /Buat Sesi Lokal Otomatis/);
+  assert.match(authPage, /Confirm email/);
+  assert.doesNotMatch(authPage, /cek kotak masuk|Daftar Akun/i);
+});
+
+test('getPocketProgress computes clamped percentage and remaining shortfall', () => {
+  assert.deepEqual(getPocketProgress(250000, 1000000), { percent: 25, remaining: 750000 });
+  assert.deepEqual(getPocketProgress(1200000, 1000000), { percent: 100, remaining: 0 });
+  assert.deepEqual(getPocketProgress(0, 0), { percent: 0, remaining: 0 });
+  assert.deepEqual(getPocketProgress(100000, null), { percent: 0, remaining: 0 });
+  assert.deepEqual(getPocketProgress(-50000, 500000), { percent: 0, remaining: 550000 });
+});
+
+test('003_sprint3_pockets_and_presets.sql defines presets RLS and pocket RPCs', () => {
+  const sql = fs.readFileSync(
+    new URL('../supabase/migrations/003_sprint3_pockets_and_presets.sql', import.meta.url),
+    'utf8',
+  );
+
+  assert.match(sql, /create table if not exists public\.transaction_presets/i);
+  assert.match(sql, /alter table public\.transaction_presets enable row level security/i);
+  assert.match(sql, /create or replace function public\.reset_routine_pocket/i);
+  assert.match(sql, /create or replace function public\.archive_pocket/i);
+  assert.match(sql, /security invoker/i);
+  assert.match(sql, /Reset Pocket Rutin/);
+  assert.match(sql, /Sisa Saldo Arsip Pocket/);
+});
+
+test('reportAggregator filters accurately and excludes transfers from income/expense totals', () => {
+  const accounts = [
+    {
+      id: 'acc-jago',
+      user_id: 'u1',
+      name: 'Bank Jago',
+      type: 'bank',
+      parent_account_id: null,
+      pocket_type: 'main',
+      target_amount: 0,
+      balance: 2000000,
+      color: '#10B981',
+      icon: 'landmark',
+      is_archived: false,
+      created_at: '2026-11-01T00:00:00Z',
+    },
+    {
+      id: 'pkt-sepatu',
+      user_id: 'u1',
+      name: 'Pocket Sepatu',
+      type: 'bank',
+      parent_account_id: 'acc-jago',
+      pocket_type: 'goal',
+      target_amount: 1000000,
+      balance: 500000,
+      color: '#F59E0B',
+      icon: 'piggy-bank',
+      is_archived: false,
+      created_at: '2026-11-01T00:00:00Z',
+    },
+    {
+      id: 'acc-cash',
+      user_id: 'u1',
+      name: 'Tunai',
+      type: 'cash',
+      parent_account_id: null,
+      pocket_type: 'main',
+      target_amount: 0,
+      balance: 300000,
+      color: '#FAFAFA',
+      icon: 'banknote',
+      is_archived: false,
+      created_at: '2026-11-01T00:00:00Z',
+    },
+  ];
+
+  const categories = [
+    { id: 'cat-makan', user_id: 'u1', name: 'Makan & Minum', type: 'expense', icon: 'utensils', created_at: '2026-11-01T00:00:00Z' },
+    { id: 'cat-kopi', user_id: 'u1', name: 'Kopi & Jajan', type: 'expense', icon: 'coffee', created_at: '2026-11-01T00:00:00Z' },
+    { id: 'cat-gaji', user_id: 'u1', name: 'Pemasukan Utama', type: 'income', icon: 'briefcase', created_at: '2026-11-01T00:00:00Z' },
+  ];
+
+  const txs = [
+    {
+      id: 't1',
+      user_id: 'u1',
+      type: 'income',
+      amount: 1000000,
+      account_id: 'acc-jago',
+      to_account_id: null,
+      category_id: 'cat-gaji',
+      is_operational: true,
+      note: 'Gaji',
+      source: 'web',
+      external_ref_id: null,
+      transaction_date: '2026-11-05T10:00:00Z',
+      created_at: '2026-11-05T10:00:00Z',
+    },
+    {
+      id: 't2',
+      user_id: 'u1',
+      type: 'transfer',
+      amount: 500000,
+      account_id: 'acc-jago',
+      to_account_id: 'pkt-sepatu',
+      category_id: null,
+      is_operational: false,
+      note: 'Sisihkan sepatu',
+      source: 'web',
+      external_ref_id: null,
+      transaction_date: '2026-11-06T10:00:00Z',
+      created_at: '2026-11-06T10:00:00Z',
+    },
+    {
+      id: 't3',
+      user_id: 'u1',
+      type: 'expense',
+      amount: 75000,
+      account_id: 'acc-jago',
+      to_account_id: null,
+      category_id: 'cat-makan',
+      is_operational: true,
+      note: 'Nasi padang',
+      source: 'web',
+      external_ref_id: null,
+      transaction_date: '2026-11-10T12:00:00Z',
+      created_at: '2026-11-10T12:00:00Z',
+    },
+    {
+      id: 't4',
+      user_id: 'u1',
+      type: 'expense',
+      amount: 25000,
+      account_id: 'acc-cash',
+      to_account_id: null,
+      category_id: 'cat-kopi',
+      is_operational: true,
+      note: 'Es kopi',
+      source: 'web',
+      external_ref_id: null,
+      transaction_date: '2026-11-11T09:00:00Z',
+      created_at: '2026-11-11T09:00:00Z',
+    },
+    {
+      id: 't5',
+      user_id: 'u1',
+      type: 'expense',
+      amount: 200000,
+      account_id: 'pkt-sepatu',
+      to_account_id: null,
+      category_id: 'cat-makan',
+      is_operational: false,
+      note: 'Non op test',
+      source: 'web',
+      external_ref_id: null,
+      transaction_date: '2026-11-12T09:00:00Z',
+      created_at: '2026-11-12T09:00:00Z',
+    },
+  ];
+
+  // Overall summary: transfer must NOT inflate income/expense
+  const fullSummary = computeReportSummary(txs, accounts, categories);
+  assert.equal(fullSummary.cashflow.totalIncome, 1000000);
+  assert.equal(fullSummary.cashflow.totalExpense, 300000);
+  assert.equal(fullSummary.cashflow.netCashflow, 700000);
+  assert.equal(fullSummary.cashflow.totalTransfer, 500000);
+
+  // Percentages sum cleanly
+  const pctSum = fullSummary.expenseByCategory.reduce((s, c) => s + c.percentage, 0);
+  assert.ok(Math.abs(pctSum - 100) < 0.5);
+  assert.equal(fullSummary.expenseByCategory[0].categoryId, 'cat-makan');
+
+  // Filter by main account with includeChildPockets=true vs false
+  const jagoWithPockets = filterTransactions(
+    txs,
+    { accountId: 'acc-jago', includeChildPockets: true },
+    accounts,
+    categories,
+  );
+  assert.deepEqual(
+    jagoWithPockets.map((t) => t.id),
+    ['t1', 't2', 't3', 't5'],
+  );
+
+  const jagoOnly = filterTransactions(
+    txs,
+    { accountId: 'acc-jago', includeChildPockets: false },
+    accounts,
+    categories,
+  );
+  assert.deepEqual(
+    jagoOnly.map((t) => t.id),
+    ['t1', 't2', 't3'],
+  );
+
+  // Operational scope + search filter
+  const opCoffee = filterTransactions(
+    txs,
+    { operationalScope: 'operational', searchQuery: 'kopi' },
+    accounts,
+    categories,
+  );
+  assert.deepEqual(
+    opCoffee.map((t) => t.id),
+    ['t4'],
+  );
+});
+
+test('exportFinancialReportXlsx builds a valid 4-sheet workbook with accurate totals', async () => {
+  const accounts = [
+    {
+      id: 'acc-jago',
+      user_id: 'u1',
+      name: 'Bank Jago',
+      type: 'bank',
+      parent_account_id: null,
+      pocket_type: 'main',
+      target_amount: 0,
+      balance: 2000000,
+      color: '#10B981',
+      icon: 'landmark',
+      is_archived: false,
+      created_at: '2026-11-01T00:00:00Z',
+    },
+    {
+      id: 'pkt-sepatu',
+      user_id: 'u1',
+      name: 'Pocket Sepatu',
+      type: 'bank',
+      parent_account_id: 'acc-jago',
+      pocket_type: 'goal',
+      target_amount: 1000000,
+      balance: 400000,
+      color: '#F59E0B',
+      icon: 'piggy-bank',
+      is_archived: false,
+      created_at: '2026-11-01T00:00:00Z',
+    },
+  ];
+
+  const categories = [
+    { id: 'cat-makan', user_id: 'u1', name: 'Makan & Minum', type: 'expense', icon: 'utensils', created_at: '2026-11-01T00:00:00Z' },
+    { id: 'cat-gaji', user_id: 'u1', name: 'Pemasukan Utama', type: 'income', icon: 'briefcase', created_at: '2026-11-01T00:00:00Z' },
+  ];
+
+  const txs = [
+    {
+      id: 't1',
+      user_id: 'u1',
+      type: 'income',
+      amount: 1500000,
+      account_id: 'acc-jago',
+      to_account_id: null,
+      category_id: 'cat-gaji',
+      is_operational: true,
+      note: 'Bonus proyek',
+      source: 'web',
+      external_ref_id: null,
+      transaction_date: '2026-11-10T10:00:00Z',
+      created_at: '2026-11-10T10:00:00Z',
+    },
+    {
+      id: 't2',
+      user_id: 'u1',
+      type: 'expense',
+      amount: 120000,
+      account_id: 'acc-jago',
+      to_account_id: null,
+      category_id: 'cat-makan',
+      is_operational: true,
+      note: 'Makan malam',
+      source: 'telegram',
+      external_ref_id: 'tg-1',
+      transaction_date: '2026-11-11T19:00:00Z',
+      created_at: '2026-11-11T19:00:00Z',
+    },
+    {
+      id: 't3',
+      user_id: 'u1',
+      type: 'transfer',
+      amount: 400000,
+      account_id: 'acc-jago',
+      to_account_id: 'pkt-sepatu',
+      category_id: null,
+      is_operational: false,
+      note: 'Alokasi sepatu',
+      source: 'web',
+      external_ref_id: null,
+      transaction_date: '2026-11-12T08:00:00Z',
+      created_at: '2026-11-12T08:00:00Z',
+    },
+  ];
+
+  const wb = await exportFinancialReportXlsx({
+    transactions: txs,
+    allAccounts: accounts,
+    allCategories: categories,
+    filterLabel: 'Bulan Ini',
+    accountFilterLabel: 'Semua Rekening',
+    scopeLabel: 'Semua',
+  });
+
+  const rawBuf = await wb.xlsx.writeBuffer();
+  const parsed = new ExcelJS.Workbook();
+  await parsed.xlsx.load(rawBuf);
+
+  assert.deepEqual(
+    parsed.worksheets.map((s) => s.name),
+    ['Ringkasan Laporan', 'Rekap Kategori', 'Target & Pocket', 'Log Transaksi'],
+  );
+
+  const summarySheet = parsed.getWorksheet('Ringkasan Laporan');
+  const cashflowTotals = new Map();
+  summarySheet.eachRow((row) => {
+    const label = row.getCell(1).value;
+    if (typeof label === 'string') {
+      cashflowTotals.set(label, row.getCell(2).value);
+    }
+  });
+  assert.equal(cashflowTotals.get('Total Pemasukan'), 1500000);
+  assert.equal(cashflowTotals.get('Total Pengeluaran'), 120000);
+  assert.equal(cashflowTotals.get('Arus Kas Bersih'), 1380000);
+  assert.equal(cashflowTotals.get('Total Mutasi Transfer'), 400000);
+  assert.equal(summarySheet.getRow(8).getCell(2).numFmt, IDR_EXCEL_FORMAT);
+
+  const pocketSheet = parsed.getWorksheet('Target & Pocket');
+  assert.equal(pocketSheet.getRow(2).getCell(1).value, 'Pocket Sepatu');
+  assert.equal(pocketSheet.getRow(2).getCell(2).value, 'Bank Jago');
+  assert.equal(pocketSheet.getRow(2).getCell(4).value, 400000);
+  assert.equal(pocketSheet.getRow(2).getCell(5).value, 1000000);
+  assert.equal(pocketSheet.getRow(2).getCell(6).value, 40);
+  assert.equal(pocketSheet.getRow(2).getCell(7).value, 600000);
+
+  const logSheet = parsed.getWorksheet('Log Transaksi');
+  assert.equal(logSheet.rowCount, 4); // 1 header + 3 transactions
+  assert.equal(logSheet.getRow(3).getCell(8).value, 'Telegram');
+});
+
+test('pagination guard and PWA NetworkOnly Supabase caching are configured', () => {
+  const txHook = fs.readFileSync(new URL('../src/hooks/useTransactions.ts', import.meta.url), 'utf8');
+  assert.match(txHook, /PAGE_SIZE\s*=\s*1000/);
+  assert.match(txHook, /\.range\(/);
+
+  const viteCfg = fs.readFileSync(new URL('../vite.config.ts', import.meta.url), 'utf8');
+  assert.match(viteCfg, /VitePWA/);
+  assert.match(viteCfg, /NetworkOnly/);
+  assert.match(viteCfg, /supabase\.co/);
+});
+
+test('computeSmartPulse compares weekly operational spending and highlights top category', () => {
+  const categories = [
+    { id: 'cat-makan', user_id: 'u1', name: 'Makan & Minum', type: 'expense', icon: 'utensils', created_at: '2026-11-01T00:00:00Z' },
+  ];
+  const now = new Date(2026, 10, 30, 12, 0, 0);
+
+  const txs = [
+    {
+      id: 'w1',
+      user_id: 'u1',
+      type: 'expense',
+      amount: 100000,
+      account_id: 'a1',
+      to_account_id: null,
+      category_id: 'cat-makan',
+      is_operational: true,
+      note: null,
+      source: 'web',
+      external_ref_id: null,
+      transaction_date: new Date(2026, 10, 28, 10, 0, 0).toISOString(),
+      created_at: '2026-11-28T10:00:00Z',
+    },
+    {
+      id: 'w0',
+      user_id: 'u1',
+      type: 'expense',
+      amount: 200000,
+      account_id: 'a1',
+      to_account_id: null,
+      category_id: 'cat-makan',
+      is_operational: true,
+      note: null,
+      source: 'web',
+      external_ref_id: null,
+      transaction_date: new Date(2026, 10, 20, 10, 0, 0).toISOString(),
+      created_at: '2026-11-20T10:00:00Z',
+    },
+  ];
+
+  const pulse = computeSmartPulse(txs, categories, now);
+  assert.equal(pulse.tone, 'positive');
+  assert.match(pulse.text, /turun 50%/);
+
+  const monthOnly = computeSmartPulse([txs[0]], categories, now);
+  assert.match(monthOnly.text, /Makan & Minum/);
+});
+
+test('Stage 1 CSS tokens define light root and dark theme variables', () => {
+  const css = fs.readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
+  assert.match(css, /--bg-app:\s*#F4F6F9/);
+  assert.match(css, /--bg-surface:\s*#FFFFFF/);
+  assert.match(css, /--bg-app:\s*#09090B/);
+  assert.match(css, /--bg-surface:\s*#121215/);
+});
+
+test('computeDailyCashflowTrend fills continuous range and excludes transfers', () => {
+  const txs = [
+    {
+      id: 'd1',
+      user_id: 'u1',
+      type: 'income',
+      amount: 500000,
+      account_id: 'a1',
+      to_account_id: null,
+      category_id: null,
+      is_operational: true,
+      note: null,
+      source: 'web',
+      external_ref_id: null,
+      transaction_date: new Date(2026, 10, 10, 9, 0, 0).toISOString(),
+      created_at: '2026-11-10T09:00:00Z',
+    },
+    {
+      id: 'd2',
+      user_id: 'u1',
+      type: 'expense',
+      amount: 120000,
+      account_id: 'a1',
+      to_account_id: null,
+      category_id: null,
+      is_operational: true,
+      note: null,
+      source: 'web',
+      external_ref_id: null,
+      transaction_date: new Date(2026, 10, 12, 14, 0, 0).toISOString(),
+      created_at: '2026-11-12T14:00:00Z',
+    },
+    {
+      id: 'd3',
+      user_id: 'u1',
+      type: 'transfer',
+      amount: 300000,
+      account_id: 'a1',
+      to_account_id: 'p1',
+      category_id: null,
+      is_operational: false,
+      note: null,
+      source: 'web',
+      external_ref_id: null,
+      transaction_date: new Date(2026, 10, 11, 10, 0, 0).toISOString(),
+      created_at: '2026-11-11T10:00:00Z',
+    },
+  ];
+
+  const trend = computeDailyCashflowTrend(txs, '2026-11-10', '2026-11-12');
+  assert.equal(trend.length, 3);
+  assert.equal(trend[0].income, 500000);
+  assert.equal(trend[1].income, 0);
+  assert.equal(trend[1].expense, 0);
+  assert.equal(trend[2].expense, 120000);
+  assert.equal(trend[2].net, -120000);
+});
+
+test('buildBankStatementLedger computes opening, running, closing balances and generates PDF', async () => {
+  const accounts = [
+    {
+      id: 'acc-jago',
+      user_id: 'u1',
+      name: 'Bank Jago',
+      type: 'bank',
+      parent_account_id: null,
+      pocket_type: 'main',
+      target_amount: 0,
+      balance: 850000,
+      color: '#10B981',
+      icon: 'landmark',
+      is_archived: false,
+      created_at: '2026-11-01T00:00:00Z',
+    },
+    {
+      id: 'pkt-sepatu',
+      user_id: 'u1',
+      name: 'Pocket Sepatu',
+      type: 'bank',
+      parent_account_id: 'acc-jago',
+      pocket_type: 'goal',
+      target_amount: 1000000,
+      balance: 250000,
+      color: '#F59E0B',
+      icon: 'piggy-bank',
+      is_archived: false,
+      created_at: '2026-11-01T00:00:00Z',
+    },
+  ];
+  // Combined current balance = 1,100,000. After endDate (Nov 15), there is a -100,000 expense,
+  // so closingBalance at Nov 15 must be 1,200,000.
+  const categories = [
+    { id: 'cat-gaji', user_id: 'u1', name: 'Pemasukan Utama', type: 'income', icon: 'briefcase', created_at: '2026-11-01T00:00:00Z' },
+    { id: 'cat-makan', user_id: 'u1', name: 'Makan & Minum', type: 'expense', icon: 'utensils', created_at: '2026-11-01T00:00:00Z' },
+  ];
+
+  const allTxs = [
+    {
+      id: 'tx-1',
+      user_id: 'u1',
+      type: 'income',
+      amount: 1000000,
+      account_id: 'acc-jago',
+      to_account_id: null,
+      category_id: 'cat-gaji',
+      is_operational: true,
+      note: 'Gaji',
+      source: 'web',
+      external_ref_id: null,
+      transaction_date: new Date(2026, 10, 5, 10, 0, 0).toISOString(),
+      created_at: '2026-11-05T10:00:00Z',
+    },
+    {
+      id: 'tx-2',
+      user_id: 'u1',
+      type: 'transfer',
+      amount: 250000,
+      account_id: 'acc-jago',
+      to_account_id: 'pkt-sepatu',
+      category_id: null,
+      is_operational: false,
+      note: 'Alokasi sepatu',
+      source: 'web',
+      external_ref_id: null,
+      transaction_date: new Date(2026, 10, 8, 12, 0, 0).toISOString(),
+      created_at: '2026-11-08T12:00:00Z',
+    },
+    {
+      id: 'tx-3',
+      user_id: 'u1',
+      type: 'expense',
+      amount: 200000,
+      account_id: 'acc-jago',
+      to_account_id: null,
+      category_id: 'cat-makan',
+      is_operational: true,
+      note: 'Belanja dapur',
+      source: 'web',
+      external_ref_id: null,
+      transaction_date: new Date(2026, 10, 10, 18, 0, 0).toISOString(),
+      created_at: '2026-11-10T18:00:00Z',
+    },
+    {
+      id: 'tx-after',
+      user_id: 'u1',
+      type: 'expense',
+      amount: 100000,
+      account_id: 'acc-jago',
+      to_account_id: null,
+      category_id: 'cat-makan',
+      is_operational: true,
+      note: 'Sesudah periode',
+      source: 'web',
+      external_ref_id: null,
+      transaction_date: new Date(2026, 10, 20, 18, 0, 0).toISOString(),
+      created_at: '2026-11-20T18:00:00Z',
+    },
+  ];
+
+  const periodTxs = filterTransactions(
+    allTxs,
+    { startDate: '2026-11-01', endDate: '2026-11-15' },
+    accounts,
+    categories,
+  );
+
+  const statement = buildBankStatementLedger({
+    allTransactions: allTxs,
+    filteredTransactions: periodTxs,
+    targetAccounts: accounts,
+    startDate: '2026-11-01',
+    endDate: '2026-11-15',
+    allAccounts: accounts,
+    allCategories: categories,
+  });
+
+  assert.equal(statement.closingBalance, 1200000);
+  assert.equal(statement.openingBalance, 400000);
+  assert.equal(statement.totalCredit, 1000000);
+  assert.equal(statement.totalDebit, 200000);
+  assert.equal(statement.internalTransferVolume, 250000);
+  assert.equal(statement.rows.length, 3);
+  assert.equal(statement.rows[0].runningBalance, 1400000);
+  assert.equal(statement.rows[1].isInternalTransfer, true);
+  assert.equal(statement.rows[1].runningBalance, 1400000);
+  assert.equal(statement.rows[2].runningBalance, 1200000);
+
+  const summary = computeReportSummary(periodTxs, accounts, categories);
+  const pdfDoc = await exportBankStatementPdf({
+    statement,
+    summary,
+    pockets: [accounts[1]],
+    allAccounts: accounts,
+    ownerName: 'Peds',
+    periodLabel: '1 - 15 Nov 2026',
+    accountLabel: 'Semua Rekening',
+    scopeLabel: 'Semua',
+  });
+
+  const pdfBytes = new Uint8Array(pdfDoc.output('arraybuffer'));
+  const header = new TextDecoder().decode(pdfBytes.slice(0, 5));
+  assert.equal(header, '%PDF-');
+  assert.ok(pdfDoc.getNumberOfPages() >= 1);
+
+  const viteCfg = fs.readFileSync(new URL('../vite.config.ts', import.meta.url), 'utf8');
+  assert.match(viteCfg, /5 \* 1024 \* 1024/);
+});
+
+test('004_edit_transaction_rpc.sql defines SECURITY INVOKER update_transaction_and_adjust with row locking', () => {
+  const sql = fs.readFileSync(
+    new URL('../supabase/migrations/004_edit_transaction_rpc.sql', import.meta.url),
+    'utf8',
+  );
+
+  assert.match(sql, /create or replace function public\.update_transaction_and_adjust/i);
+  assert.match(sql, /security invoker/i);
+  assert.match(sql, /for update/i);
+  assert.match(sql, /order by id/i);
+  assert.match(sql, /grant execute on function public\.update_transaction_and_adjust.*to authenticated/is);
+});
+
+test('computeReportSummary computes savingsRate accurately including zero-income and deficit edge cases', () => {
+  const accounts = [
+    {
+      id: 'a1',
+      user_id: 'u1',
+      name: 'BCA',
+      type: 'bank',
+      parent_account_id: null,
+      pocket_type: 'main',
+      target_amount: 0,
+      balance: 1000000,
+      color: '#10B981',
+      icon: 'landmark',
+      is_archived: false,
+      created_at: '2026-11-01T00:00:00Z',
+    },
+  ];
+  const categories = [];
+  const mkTx = (id, type, amount) => ({
+    id,
+    user_id: 'u1',
+    type,
+    amount,
+    account_id: 'a1',
+    to_account_id: null,
+    category_id: null,
+    is_operational: true,
+    note: null,
+    source: 'web',
+    external_ref_id: null,
+    transaction_date: '2026-11-10T10:00:00Z',
+    created_at: '2026-11-10T10:00:00Z',
+  });
+
+  // Positive savings: 1,000,000 income - 250,000 expense => 75%
+  const positive = computeReportSummary(
+    [mkTx('1', 'income', 1000000), mkTx('2', 'expense', 250000)],
+    accounts,
+    categories,
+  );
+  assert.equal(positive.cashflow.savingsRate, 75);
+
+  // Deficit: 500,000 income - 750,000 expense => -50%
+  const deficit = computeReportSummary(
+    [mkTx('3', 'income', 500000), mkTx('4', 'expense', 750000)],
+    accounts,
+    categories,
+  );
+  assert.equal(deficit.cashflow.savingsRate, -50);
+
+  // Zero income edge case => 0% (no NaN / Infinity)
+  const zeroInc = computeReportSummary([mkTx('5', 'expense', 100000)], accounts, categories);
+  assert.equal(zeroInc.cashflow.savingsRate, 0);
+});
+
+test('cloud preferences sync and filtered PDF statement labeling are wired', async () => {
+  const prefsSrc = fs.readFileSync(new URL('../src/hooks/usePreferences.ts', import.meta.url), 'utf8');
+  assert.match(prefsSrc, /supabase\.auth\.updateUser/);
+  assert.match(prefsSrc, /kasflow_prefs/);
+
+  const pdfSrc = fs.readFileSync(
+    new URL('../src/utils/pdfStatementExporter.ts', import.meta.url),
+    'utf8',
+  );
+  assert.match(pdfSrc, /Akumulasi Awal Filter/);
+  assert.match(pdfSrc, /isFilteredView/);
+
+  const accounts = [
+    {
+      id: 'a1',
+      user_id: 'u1',
+      name: 'Bank Jago',
+      type: 'bank',
+      parent_account_id: null,
+      pocket_type: 'main',
+      target_amount: 0,
+      balance: 500000,
+      color: '#10B981',
+      icon: 'landmark',
+      is_archived: false,
+      created_at: '2026-11-01T00:00:00Z',
+    },
+  ];
+  const statement = buildBankStatementLedger({
+    allTransactions: [],
+    filteredTransactions: [],
+    targetAccounts: accounts,
+    allAccounts: accounts,
+    allCategories: [],
+  });
+  const summary = computeReportSummary([], accounts, []);
+  const filteredPdf = await exportBankStatementPdf({
+    statement,
+    summary,
+    pockets: [],
+    allAccounts: accounts,
+    ownerName: 'Peds',
+    periodLabel: 'Bulan Ini',
+    accountLabel: 'Bank Jago',
+    scopeLabel: 'Operasional',
+    isFilteredView: true,
+  });
+  assert.ok(filteredPdf.getNumberOfPages() >= 1);
+});

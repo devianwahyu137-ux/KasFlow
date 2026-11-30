@@ -1,0 +1,198 @@
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Home, Moon, PieChart, Plus, Sun, User, Wallet } from 'lucide-react';
+import { useAuth } from '../hooks/useAuth';
+import { resolveDisplayName, usePreferences } from '../hooks/usePreferences';
+import { useTheme } from '../hooks/useTheme';
+import { QuickTransactionModal } from './QuickTransactionModal';
+
+function getGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 11) return 'Selamat pagi';
+  if (hour < 15) return 'Selamat siang';
+  if (hour < 18) return 'Selamat sore';
+  return 'Selamat malam';
+}
+
+const ROUTE_TITLES: Record<string, string> = {
+  '/': 'Beranda',
+  '/rekening': 'Rekening & Pocket',
+  '/laporan': 'Laporan Keuangan',
+  '/akun': 'Akun & Pengaturan',
+};
+
+const ALL_NAV_ITEMS = [
+  { to: '/', label: 'Beranda', icon: Home, end: true },
+  { to: '/rekening', label: 'Rekening', icon: Wallet, end: false },
+  { to: '/laporan', label: 'Laporan', icon: PieChart, end: false },
+  { to: '/akun', label: 'Akun', icon: User, end: false },
+] as const;
+
+export function Layout() {
+  const { user } = useAuth();
+  const { savedDisplayName } = usePreferences();
+  const { resolvedTheme, toggleTheme } = useTheme();
+  const { pathname } = useLocation();
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+
+  // Desktop keyboard shortcut: press 'N' (outside form controls/dialogs) to open QuickTransactionModal.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key !== 'n' && e.key !== 'N') return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      setQuickAddOpen(true);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const displayName = resolveDisplayName(user?.email, savedDisplayName);
+  const pageTitle = ROUTE_TITLES[pathname] ?? 'KasFlow';
+  const isHome = pathname === '/';
+
+  return (
+    <div className="max-w-md md:max-w-3xl lg:max-w-5xl mx-auto min-h-screen bg-app md:border-x border-hairline flex flex-col">
+      <header className="sticky top-0 z-30 bg-app/90 backdrop-blur-md border-b border-hairline px-4 md:px-6 py-3 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-base md:text-lg font-bold tracking-tight text-primary truncate">
+            {pageTitle}
+          </h1>
+          {isHome && (
+            <p className="text-xs text-muted truncate">
+              {getGreeting()}, <span className="font-medium text-secondary">{displayName}</span>
+            </p>
+          )}
+        </div>
+
+        {/* Desktop Top-Bar Navigation */}
+        <nav aria-label="Navigasi desktop" className="hidden md:flex items-center gap-1">
+          {ALL_NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              className={({ isActive }) =>
+                `min-h-[40px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 transition-all duration-150 active:scale-[0.97] ${
+                  isActive
+                    ? 'bg-pill text-primary border border-hairline'
+                    : 'text-muted hover:text-primary hover:bg-surface-alt'
+                }`
+              }
+            >
+              <Icon className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+              <span>{label}</span>
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setQuickAddOpen(true)}
+            title="Catat Transaksi (Pintasan: N)"
+            className="hidden md:inline-flex min-h-[40px] px-3.5 rounded-xl bg-income text-white dark:text-[#09090B] text-xs font-semibold items-center gap-1.5 shadow-card hover:opacity-90 transition-all duration-150 active:scale-[0.97] cursor-pointer"
+          >
+            <Plus className="w-4 h-4" strokeWidth={2.25} aria-hidden="true" />
+            <span>Catat Transaksi</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={
+              resolvedTheme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'
+            }
+            className="min-h-[44px] min-w-[44px] md:min-h-[40px] md:min-w-[40px] shrink-0 rounded-xl bg-surface border border-hairline shadow-card flex items-center justify-center text-muted hover:text-primary hover:bg-surface-alt transition-all duration-150 active:scale-[0.97] cursor-pointer"
+          >
+            {resolvedTheme === 'dark' ? (
+              <Sun className="w-4 h-4 text-transfer" strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <Moon className="w-4 h-4 text-secondary" strokeWidth={1.75} aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 px-4 md:px-6 pt-4 md:pt-6 pb-32 md:pb-10">
+        <Outlet />
+      </main>
+
+      {/* Mobile Bottom Gradient Fade Scrim */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed bottom-0 inset-x-0 h-24 bg-gradient-to-t from-[var(--bg-app)] via-[var(--bg-app)]/85 to-transparent z-30 md:hidden"
+      />
+
+      {/* Mobile Floating Bottom Navigation Dock */}
+      <nav
+        aria-label="Navigasi utama"
+        className="md:hidden fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-[432px] z-40 bg-surface/95 backdrop-blur-md border border-hairline shadow-card rounded-2xl px-2 py-1.5"
+      >
+        <div className="grid grid-cols-5 items-center gap-1">
+          {ALL_NAV_ITEMS.slice(0, 2).map(({ to, label, icon: Icon, end }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              className={({ isActive }) =>
+                `min-h-[44px] flex flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium transition-all duration-150 active:scale-[0.97] ${
+                  isActive
+                    ? 'bg-pill text-primary'
+                    : 'text-muted hover:text-primary hover:bg-surface-alt'
+                }`
+              }
+            >
+              <Icon className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              <span>{label}</span>
+            </NavLink>
+          ))}
+
+          <div className="flex items-center justify-center">
+            <button
+              type="button"
+              onClick={() => setQuickAddOpen(true)}
+              aria-label="Input cepat transaksi"
+              className="min-h-[48px] min-w-[48px] -mt-5 rounded-2xl bg-income text-white dark:text-[#09090B] border border-hairline shadow-card flex items-center justify-center transition-all duration-150 active:scale-[0.97] hover:opacity-90 cursor-pointer"
+            >
+              <Plus className="w-5 h-5" strokeWidth={2.25} aria-hidden="true" />
+            </button>
+          </div>
+
+          {ALL_NAV_ITEMS.slice(2).map(({ to, label, icon: Icon, end }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              className={({ isActive }) =>
+                `min-h-[44px] flex flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium transition-all duration-150 active:scale-[0.97] ${
+                  isActive
+                    ? 'bg-pill text-primary'
+                    : 'text-muted hover:text-primary hover:bg-surface-alt'
+                }`
+              }
+            >
+              <Icon className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              <span>{label}</span>
+            </NavLink>
+          ))}
+        </div>
+      </nav>
+
+      {quickAddOpen && (
+        <QuickTransactionModal open={quickAddOpen} onClose={() => setQuickAddOpen(false)} />
+      )}
+    </div>
+  );
+}
