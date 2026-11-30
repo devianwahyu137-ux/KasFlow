@@ -1100,7 +1100,7 @@ export function AiCopilotDrawer({
           </div>
 
           {/* Drawer Header */}
-          <div className="px-4 py-3 border-b border-hairline space-y-2.5 shrink-0">
+          <div className="px-3 sm:px-4 py-2.5 border-b border-hairline space-y-2 shrink-0">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-8 h-8 rounded-xl bg-income/12 border border-income/30 text-income flex items-center justify-center shrink-0">
@@ -1178,30 +1178,30 @@ export function AiCopilotDrawer({
           </div>
 
           {/* Scrollable Message Thread */}
-          <div ref={chatScrollRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
+          <div ref={chatScrollRef} className="flex-1 overflow-y-auto px-3 sm:px-4 py-3 space-y-2.5">
             {messages.length === 0 ? (
-              <div className="space-y-4 py-2">
-                <div className="rounded-2xl bg-surface-alt border border-hairline p-4 space-y-2">
+              <div className="space-y-3 py-1">
+                <div className="rounded-2xl bg-surface-alt border border-hairline p-3 sm:p-4 space-y-1.5">
                   <p className="text-xs font-semibold text-primary">
-                    Catat transaksi, buat rekening, atau baca hingga 3 screenshot mutasi
+                    Catat transaksi, Tabunganku, atau baca hingga 3 screenshot mutasi
                   </p>
-                  <p className="text-xs text-muted leading-relaxed">
+                  <p className="text-[11px] sm:text-xs text-muted leading-relaxed">
                     Setiap nominal, duplikat mutasi, rekening, dan kategori divalidasi langsung
                     terhadap data KasFlow Anda sebelum disimpan.
                   </p>
                 </div>
 
-                <div className="space-y-2">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted px-0.5">
+                <div className="space-y-1.5">
+                  <p className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted px-0.5">
                     Contoh Cepat
                   </p>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-1.5">
                     {starterPrompts.map((prompt) => (
                       <button
                         key={prompt}
                         type="button"
                         onClick={() => void handleSend(prompt)}
-                        className="min-h-[40px] px-3 py-1.5 rounded-xl bg-surface-alt border border-hairline text-xs font-medium text-primary hover:bg-pill transition-all duration-150 active:scale-[0.97] text-left cursor-pointer"
+                        className="min-h-[34px] sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-surface-alt border border-hairline text-[11px] sm:text-xs font-medium text-primary hover:bg-pill transition-all duration-150 active:scale-[0.97] text-left cursor-pointer"
                       >
                         {prompt}
                       </button>
@@ -1779,7 +1779,7 @@ export function AiCopilotDrawer({
           {/* Multimodal Input Composer */}
           <form
             onSubmit={handleSubmitForm}
-            className="p-3 sm:p-4 border-t border-hairline bg-surface shrink-0"
+            className="p-2.5 sm:p-4 border-t border-hairline bg-surface shrink-0"
           >
             <input
               ref={fileInputRef}

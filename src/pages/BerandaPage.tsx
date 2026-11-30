@@ -280,62 +280,74 @@ export function BerandaPage() {
     budgetPct >= 100 ? 'bg-expense' : budgetPct >= 75 ? 'bg-transfer' : 'bg-income';
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 lg:gap-6 items-start">
       {/* Left Column */}
-      <div className="lg:col-span-5 space-y-4">
+      <div className="lg:col-span-5 space-y-2.5 sm:space-y-4">
         {/* Hero Wealth Card */}
-        <section className="rounded-2xl bg-surface bg-gradient-to-br from-emerald-500/12 via-transparent to-slate-500/8 dark:from-emerald-500/10 dark:via-transparent dark:to-zinc-900/40 border border-hairline shadow-card p-5 space-y-4">
+        <section className="rounded-2xl bg-surface bg-gradient-to-br from-emerald-500/12 via-transparent to-slate-500/8 dark:from-emerald-500/10 dark:via-transparent dark:to-zinc-900/40 border border-hairline shadow-card p-3 sm:p-5 space-y-2.5 sm:space-y-3.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-muted">Total Saldo Gabungan</span>
+            <span className="text-[11px] sm:text-xs font-medium text-muted">
+              Total Saldo Gabungan
+            </span>
             <Link
               to="/rekening"
-              className="min-h-[44px] -my-2 px-2.5 inline-flex items-center text-xs font-semibold text-income hover:underline"
+              className="min-h-[34px] px-2 inline-flex items-center text-[11px] sm:text-xs font-semibold text-income hover:underline"
             >
               Kelola Rekening
             </Link>
           </div>
 
-          <p className="text-3xl font-bold tracking-tight text-primary font-mono tabular-nums">
+          <p className="text-xl sm:text-3xl font-bold tracking-tight text-primary font-mono tabular-nums">
             {formatIDR(totalPhysicalBalance)}
           </p>
 
           <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-xl bg-surface-alt/90 border border-hairline px-3 py-2 space-y-0.5">
-              <span className="block text-[11px] text-muted">Saldo Bebas Pakai</span>
-              <span className="block text-xs font-semibold text-income font-mono tabular-nums truncate">
+            <div className="rounded-xl bg-surface-alt/90 border border-hairline px-2.5 py-2 space-y-0.5">
+              <span className="block text-[10px] sm:text-[11px] text-muted">Saldo Bebas Pakai</span>
+              <span className="block text-xs sm:text-sm font-semibold text-income font-mono tabular-nums tracking-tight">
                 {formatIDR(totalFreeBalance)}
               </span>
             </div>
-            <div className="rounded-xl bg-surface-alt/90 border border-hairline px-3 py-2 space-y-0.5">
-              <span className="flex items-center gap-1 text-[11px] text-muted">
-                <Lock className="w-3 h-3 text-transfer" aria-hidden="true" />
-                <span>Terkunci di Pocket</span>
+            <div className="rounded-xl bg-surface-alt/90 border border-hairline px-2.5 py-2 space-y-0.5">
+              <span className="flex items-center gap-1 text-[10px] sm:text-[11px] text-muted">
+                <Lock className="w-3 h-3 text-transfer shrink-0" aria-hidden="true" />
+                <span className="truncate">Terkunci / Tabunganku</span>
               </span>
-              <span className="block text-xs font-semibold text-primary font-mono tabular-nums truncate">
+              <span className="block text-xs sm:text-sm font-semibold text-primary font-mono tabular-nums tracking-tight">
                 {formatIDR(totalAllocatedBalance)}
               </span>
             </div>
           </div>
 
           {mainAccounts.length > 0 ? (
-            <div className="flex items-center gap-2.5 overflow-x-auto pb-1 pr-2 sm:grid sm:grid-cols-3 sm:overflow-visible sm:pb-0 sm:pr-0">
+            <div
+              className={`grid gap-1.5 sm:gap-2 ${
+                mainAccounts.length === 1
+                  ? 'grid-cols-1'
+                  : mainAccounts.length === 2
+                    ? 'grid-cols-2'
+                    : mainAccounts.length === 3
+                      ? 'grid-cols-3'
+                      : 'grid-cols-2 sm:grid-cols-3'
+              }`}
+            >
               {mainAccounts.map((acc) => {
                 const accent = acc.color ?? '#10B981';
                 return (
                   <Link
                     key={acc.id}
                     to="/rekening"
-                    className="min-h-[44px] shrink-0 min-w-[140px] sm:min-w-0 rounded-xl bg-surface-alt border border-hairline px-3 py-2.5 space-y-1.5 hover:bg-pill transition-all duration-150 active:scale-[0.97]"
+                    className="min-h-[42px] min-w-0 rounded-xl bg-surface-alt border border-hairline p-2 sm:p-2.5 space-y-1 hover:bg-pill transition-all duration-150 active:scale-[0.97]"
                   >
-                    <div className="flex items-center gap-2">
-                      <span style={{ color: accent }}>
-                        <AccountTypeIcon type={acc.type} className="w-3.5 h-3.5" />
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="shrink-0" style={{ color: accent }}>
+                        <AccountTypeIcon type={acc.type} className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                       </span>
-                      <span className="text-xs font-medium text-primary truncate max-w-[105px] sm:max-w-none">
+                      <span className="text-[11px] font-medium text-primary truncate">
                         {acc.name}
                       </span>
                     </div>
-                    <p className="text-xs font-semibold text-secondary font-mono tabular-nums truncate">
+                    <p className="text-[10.5px] sm:text-xs font-semibold text-secondary font-mono tabular-nums tracking-tight truncate">
                       {formatIDR(acc.freeBalance)}
                     </p>
                   </Link>
@@ -343,7 +355,7 @@ export function BerandaPage() {
               })}
             </div>
           ) : !accountsLoading ? (
-            <div className="rounded-xl bg-surface-alt border border-dashed border-hairline p-3.5 space-y-2.5">
+            <div className="rounded-xl bg-surface-alt border border-dashed border-hairline p-3 space-y-2">
               <p className="text-xs font-semibold text-primary">
                 Mulai Cepat: Pilih Rekening Utama
               </p>
@@ -353,7 +365,7 @@ export function BerandaPage() {
                     key={preset.name}
                     type="button"
                     onClick={() => navigate('/rekening', { state: { presetBank: preset } })}
-                    className="min-h-[44px] px-3 rounded-xl bg-surface border border-hairline text-xs font-medium text-primary inline-flex items-center gap-1.5 hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
+                    className="min-h-[36px] px-2.5 rounded-xl bg-surface border border-hairline text-[11px] font-medium text-primary inline-flex items-center gap-1.5 hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
                   >
                     <span
                       className="w-2 h-2 rounded-full shrink-0"
@@ -373,7 +385,7 @@ export function BerandaPage() {
           type="button"
           onClick={() => outletContext?.openAiCopilot?.()}
           aria-label="Smart Pulse — Buka Asisten AI"
-          className={`w-full text-left rounded-2xl border px-4 py-3 flex items-center justify-between gap-2.5 shadow-card transition-all duration-150 active:scale-[0.99] hover:opacity-95 cursor-pointer ${
+          className={`w-full text-left rounded-2xl border px-3 py-2.5 flex items-center justify-between gap-2 shadow-card transition-all duration-150 active:scale-[0.99] hover:opacity-95 cursor-pointer ${
             smartPulse.tone === 'positive'
               ? 'bg-income/10 border-income/30 text-income'
               : smartPulse.tone === 'warning'
@@ -381,7 +393,7 @@ export function BerandaPage() {
                 : 'bg-surface border-hairline text-secondary'
           }`}
         >
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             {smartPulse.tone === 'positive' ? (
               <TrendingDown className="w-4 h-4 shrink-0" aria-hidden="true" />
             ) : smartPulse.tone === 'warning' ? (
@@ -389,27 +401,27 @@ export function BerandaPage() {
             ) : (
               <Sparkles className="w-4 h-4 shrink-0 text-income" aria-hidden="true" />
             )}
-            <p className="text-xs font-medium leading-snug">{smartPulse.text}</p>
+            <p className="text-[11px] sm:text-xs font-medium leading-snug">{smartPulse.text}</p>
           </div>
-          <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-income/12 border border-income/30 text-[11px] font-semibold text-income">
+          <span className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-income/12 border border-income/30 text-[10px] sm:text-[11px] font-semibold text-income">
             <Sparkles className="w-3 h-3" aria-hidden="true" />
             <span>Tanya AI</span>
           </span>
         </button>
 
         {/* Safe-to-Spend & Burn-Rate Card */}
-        <section className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-3">
+        <section className="rounded-2xl bg-surface border border-hairline shadow-card p-3 sm:p-4 space-y-2">
           {monthlyBudget > 0 ? (
             <>
               <div className="flex items-start justify-between gap-2">
                 <div className="space-y-0.5">
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-muted">
+                  <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-medium text-muted">
                     <ShieldCheck className="w-3.5 h-3.5 text-income" aria-hidden="true" />
                     <span>Batas Aman Harian</span>
                   </div>
-                  <p className="text-xl font-bold text-primary font-mono tabular-nums">
+                  <p className="text-lg sm:text-xl font-bold text-primary font-mono tabular-nums">
                     {formatIDR(Math.round(safeDailyLimit))}
-                    <span className="text-xs font-normal text-muted"> / hari</span>
+                    <span className="text-[11px] sm:text-xs font-normal text-muted"> / hari</span>
                   </p>
                 </div>
 
@@ -417,46 +429,46 @@ export function BerandaPage() {
                   type="button"
                   onClick={openBudgetModal}
                   aria-label="Ubah target anggaran bulanan"
-                  className="min-h-[44px] min-w-[44px] -mr-2 -mt-2 rounded-xl flex items-center justify-center text-muted hover:text-primary hover:bg-surface-alt transition-all duration-150 active:scale-[0.97] cursor-pointer"
+                  className="min-h-[36px] min-w-[36px] -mr-1 -mt-1 rounded-xl flex items-center justify-center text-muted hover:text-primary hover:bg-surface-alt transition-all duration-150 active:scale-[0.97] cursor-pointer"
                 >
                   <Pencil className="w-3.5 h-3.5" />
                 </button>
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <div className="h-1.5 w-full rounded-full bg-pill overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all duration-300 ${budgetBarClass}`}
                     style={{ width: `${budgetPct}%` }}
                   />
                 </div>
-                <div className="flex items-center justify-between text-[11px] text-muted font-mono tabular-nums">
+                <div className="flex items-center justify-between gap-2 text-[10px] sm:text-[11px] text-muted font-mono tabular-nums">
                   <span>
                     Terpakai {formatIDR(monthlyOperationalExpense)} / {formatIDR(monthlyBudget)}
                   </span>
-                  <span>{remainingDaysInMonth} hari tersisa</span>
+                  <span className="shrink-0">{remainingDaysInMonth} hari tersisa</span>
                 </div>
               </div>
             </>
           ) : (
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center justify-between gap-2.5">
               <div className="space-y-0.5 min-w-0">
-                <div className="flex items-center gap-1.5 text-xs font-medium text-muted">
+                <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-medium text-muted">
                   <Flame className="w-3.5 h-3.5 text-transfer" aria-hidden="true" />
                   <span>Rata-Rata Pengeluaran Harian</span>
                 </div>
-                <p className="text-lg font-bold text-primary font-mono tabular-nums">
+                <p className="text-base sm:text-lg font-bold text-primary font-mono tabular-nums">
                   {formatIDR(Math.round(avgDailyBurn))}
-                  <span className="text-xs font-normal text-muted"> / hari</span>
+                  <span className="text-[11px] sm:text-xs font-normal text-muted"> / hari</span>
                 </p>
               </div>
 
               <button
                 type="button"
                 onClick={openBudgetModal}
-                className="min-h-[44px] shrink-0 px-3 rounded-xl bg-surface-alt border border-hairline text-xs font-medium text-income hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
+                className="min-h-[36px] shrink-0 px-2.5 rounded-xl bg-surface-alt border border-hairline text-[11px] font-medium text-income hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
               >
-                Atur Batas Bulanan
+                Atur Batas
               </button>
             </div>
           )}
@@ -620,82 +632,82 @@ export function BerandaPage() {
           </section>
         )}
 
-        {/* Monthly Cashflow Card (Unclipped Tabular Figures + Op / Non-Op Breakdown) */}
-        <section className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-3">
+        {/* Monthly Cashflow Card (2-Column Side-by-Side Mobile Grid, Unclipped Tabular Figures) */}
+        <section className="rounded-2xl bg-surface border border-hairline shadow-card p-3 sm:p-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-xs font-medium text-muted">Arus Kas Bulan Ini</h2>
-            <span className="text-[11px] font-medium text-muted capitalize">
+            <h2 className="text-[11px] sm:text-xs font-semibold text-muted">Arus Kas Bulan Ini</h2>
+            <span className="text-[10px] sm:text-[11px] font-medium text-muted capitalize">
               {currentMonthLabel}
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-2.5">
-            <div className="rounded-xl bg-surface-alt border border-hairline p-3 space-y-1">
-              <div className="flex items-center justify-between gap-1.5">
-                <div className="flex items-center gap-1.5 text-xs text-income min-w-0">
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-xl bg-surface-alt border border-hairline p-2.5 sm:p-3 space-y-1 min-w-0">
+              <div className="flex items-center justify-between gap-1">
+                <div className="flex items-center gap-1 text-[11px] sm:text-xs text-income min-w-0">
                   <ArrowDownLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>Pemasukan</span>
+                  <span className="truncate">Pemasukan</span>
                 </div>
                 {monthlyComparison.incomeMomPct !== null && (
                   <span
-                    className={`shrink-0 text-[10px] font-mono tabular-nums font-semibold px-1.5 py-0.5 rounded ${
+                    className={`shrink-0 text-[9px] sm:text-[10px] font-mono tabular-nums font-semibold px-1 py-0.5 rounded ${
                       monthlyComparison.incomeMomPct >= 0
                         ? 'bg-income/12 text-income'
                         : 'bg-expense/12 text-expense'
                     }`}
                   >
                     {monthlyComparison.incomeMomPct > 0 ? '+' : ''}
-                    {monthlyComparison.incomeMomPct}% MoM
+                    {monthlyComparison.incomeMomPct}%
                   </span>
                 )}
               </div>
-              <p className="text-base xl:text-lg font-bold text-primary font-mono tabular-nums">
+              <p className="text-sm sm:text-base font-bold text-primary font-mono tabular-nums tracking-tight">
                 {formatIDR(monthlyIncome)}
               </p>
             </div>
 
-            <div className="rounded-xl bg-surface-alt border border-hairline p-3 space-y-2">
-              <div className="flex items-center justify-between gap-1.5">
-                <div className="flex items-center gap-1.5 text-xs text-expense min-w-0">
+            <div className="rounded-xl bg-surface-alt border border-hairline p-2.5 sm:p-3 space-y-1.5 min-w-0">
+              <div className="flex items-center justify-between gap-1">
+                <div className="flex items-center gap-1 text-[11px] sm:text-xs text-expense min-w-0">
                   <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>Pengeluaran</span>
+                  <span className="truncate">Pengeluaran</span>
                 </div>
                 {monthlyComparison.expenseMomPct !== null && (
                   <span
-                    className={`shrink-0 text-[10px] font-mono tabular-nums font-semibold px-1.5 py-0.5 rounded ${
+                    className={`shrink-0 text-[9px] sm:text-[10px] font-mono tabular-nums font-semibold px-1 py-0.5 rounded ${
                       monthlyComparison.expenseMomPct <= 0
                         ? 'bg-income/12 text-income'
                         : 'bg-expense/12 text-expense'
                     }`}
                   >
                     {monthlyComparison.expenseMomPct > 0 ? '+' : ''}
-                    {monthlyComparison.expenseMomPct}% MoM
+                    {monthlyComparison.expenseMomPct}%
                   </span>
                 )}
               </div>
-              <p className="text-base xl:text-lg font-bold text-primary font-mono tabular-nums">
+              <p className="text-sm sm:text-base font-bold text-primary font-mono tabular-nums tracking-tight">
                 {formatIDR(monthlyExpense)}
               </p>
-              <div className="pt-1.5 border-t border-hairline space-y-1 text-[11px]">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted">Operasional</span>
-                  <span className="font-mono tabular-nums font-medium text-secondary">
+              <div className="pt-1 border-t border-hairline space-y-0.5 text-[10px] sm:text-[11px]">
+                <p className="flex items-center justify-between gap-1 leading-tight">
+                  <span className="text-muted">Op:</span>
+                  <span className="font-mono tabular-nums tracking-tight font-medium text-secondary">
                     {formatIDR(monthlyOperationalExpense)}
                   </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted">Non-Op</span>
-                  <span className="font-mono tabular-nums font-medium text-secondary">
+                </p>
+                <p className="flex items-center justify-between gap-1 leading-tight">
+                  <span className="text-muted">Non-Op:</span>
+                  <span className="font-mono tabular-nums tracking-tight font-medium text-secondary">
                     {formatIDR(Math.max(0, monthlyExpense - monthlyOperationalExpense))}
                   </span>
-                </div>
+                </p>
               </div>
             </div>
           </div>
         </section>
 
         {/* Highlight Card 1: Tabunganku & Penempatan */}
-        <section className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-3">
+        <section className="rounded-2xl bg-surface border border-hairline shadow-card p-3 sm:p-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-xs font-semibold text-primary">Tabunganku &amp; Penempatan</h2>
@@ -861,7 +873,7 @@ export function BerandaPage() {
         </section>
 
         {/* Highlight Card 2: Pos Pengeluaran & Aktivitas Utama */}
-        <section className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-3">
+        <section className="rounded-2xl bg-surface border border-hairline shadow-card p-3 sm:p-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-xs font-semibold text-primary">
               Pos Pengeluaran &amp; Aktivitas Utama
@@ -876,7 +888,7 @@ export function BerandaPage() {
               Belum ada pengeluaran tercatat pada bulan ini.
             </p>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-1.5 sm:space-y-2">
               {topExpenseCategories.map((item) => {
                 const catColor = getCategoryColor(item.categoryName);
                 return (
@@ -886,12 +898,12 @@ export function BerandaPage() {
                     onClick={() =>
                       navigate(`/laporan?categoryId=${encodeURIComponent(item.categoryId)}`)
                     }
-                    className="w-full rounded-xl bg-surface-alt border border-hairline p-2.5 space-y-1.5 text-left hover:bg-pill transition-all duration-150 active:scale-[0.98] cursor-pointer"
+                    className="w-full rounded-xl bg-surface-alt border border-hairline p-2 sm:p-2.5 space-y-1.5 text-left hover:bg-pill transition-all duration-150 active:scale-[0.98] cursor-pointer"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-2 min-w-0">
                         <span
-                          className="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0"
+                          className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg border flex items-center justify-center shrink-0"
                           style={{
                             color: catColor,
                             borderColor: `${catColor}40`,
@@ -915,7 +927,7 @@ export function BerandaPage() {
                       </span>
                     </div>
 
-                    <div className="h-1.5 w-full rounded-full bg-pill overflow-hidden">
+                    <div className="h-1 w-full rounded-full bg-pill overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all duration-300"
                         style={{ width: `${item.percentage}%`, backgroundColor: catColor }}
@@ -930,12 +942,12 @@ export function BerandaPage() {
       </div>
 
       {/* Right Column: Recent Transactions Feed */}
-      <section className="lg:col-span-7 rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-3">
+      <section className="lg:col-span-7 rounded-2xl bg-surface border border-hairline shadow-card p-3 sm:p-4 space-y-2.5 sm:space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-semibold text-primary">Transaksi Terbaru</h2>
-            <p className="text-xs text-muted">
-              Ketuk transaksi untuk melihat detail, mengedit, atau menghapus
+            <h2 className="text-xs sm:text-sm font-semibold text-primary">Transaksi Terbaru</h2>
+            <p className="text-[11px] sm:text-xs text-muted">
+              Ketuk transaksi untuk detail, edit, atau hapus
             </p>
           </div>
 
@@ -944,7 +956,7 @@ export function BerandaPage() {
             onClick={handleRefresh}
             disabled={isRefreshing}
             aria-label="Muat ulang data beranda"
-            className="min-h-[44px] min-w-[44px] rounded-xl bg-surface-alt border border-hairline flex items-center justify-center text-muted hover:text-primary hover:bg-pill transition-all duration-150 active:scale-[0.97] disabled:opacity-50 cursor-pointer"
+            className="min-h-[38px] min-w-[38px] sm:min-h-[44px] sm:min-w-[44px] rounded-xl bg-surface-alt border border-hairline flex items-center justify-center text-muted hover:text-primary hover:bg-pill transition-all duration-150 active:scale-[0.97] disabled:opacity-50 cursor-pointer"
           >
             <RefreshCw
               className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`}
@@ -972,7 +984,7 @@ export function BerandaPage() {
                 key={key}
                 type="button"
                 onClick={() => setFeedTypeFilter(key)}
-                className={`min-h-[38px] px-2 rounded-lg text-xs font-medium whitespace-nowrap transition-all duration-150 active:scale-[0.97] cursor-pointer ${
+                className={`min-h-[34px] px-1.5 rounded-lg text-[11px] sm:text-xs font-medium whitespace-nowrap transition-all duration-150 active:scale-[0.97] cursor-pointer ${
                   active
                     ? 'bg-surface text-primary border border-hairline shadow-card'
                     : 'text-muted hover:text-primary'

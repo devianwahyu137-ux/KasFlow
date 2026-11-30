@@ -1844,4 +1844,22 @@ test('Tabunganku savings vaults, lifestyle categories, Excel/PDF modes, and expa
 
   const prefsSrc = fs.readFileSync(new URL('../src/hooks/usePreferences.ts', import.meta.url), 'utf8');
   assert.match(prefsSrc, /savings_meta/);
+
+  // Mobile-first compact UX overhaul guards
+  const layoutSrc = fs.readFileSync(new URL('../src/components/Layout.tsx', import.meta.url), 'utf8');
+  assert.match(layoutSrc, /pb-28 md:pb-10/);
+  assert.match(layoutSrc, /bottom-\[74px\]/);
+
+  const laporanSrc = fs.readFileSync(new URL('../src/pages/LaporanPage.tsx', import.meta.url), 'utf8');
+  assert.match(laporanSrc, /flex-wrap items-center gap-1\.5/);
+  assert.match(laporanSrc, /grid grid-cols-2 gap-2/);
+
+  const akunSrc = fs.readFileSync(new URL('../src/pages/AkunPage.tsx', import.meta.url), 'utf8');
+  assert.match(akunSrc, /shrink-0 whitespace-nowrap.*categories\.length/s);
+  assert.match(akunSrc, /h-9/);
+
+  assert.match(berandaSrc, /grid-cols-2 gap-2/);
+  assert.match(berandaSrc, /text-xl sm:text-3xl/);
+  assert.match(rekeningSrc, /\+ Rekening/);
+  assert.match(rekeningSrc, /\+ Tabungan/);
 });

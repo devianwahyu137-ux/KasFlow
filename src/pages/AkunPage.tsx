@@ -471,9 +471,9 @@ export function AkunPage() {
     );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       {/* Mobile Sticky Segmented Tab Switcher */}
-      <div className="lg:hidden sticky top-[57px] z-20 -mx-4 px-4 py-2 bg-app/95 backdrop-blur-md border-b border-hairline">
+      <div className="lg:hidden sticky top-[57px] z-20 -mx-3 sm:-mx-4 px-3 sm:px-4 py-1.5 bg-app/95 backdrop-blur-md border-b border-hairline">
         <div
           role="tablist"
           aria-label="Bagian Pengaturan Akun"
@@ -484,7 +484,7 @@ export function AkunPage() {
             role="tab"
             aria-selected={mobileTab === 'profile'}
             onClick={() => setMobileTab('profile')}
-            className={`min-h-[44px] rounded-lg text-xs font-semibold transition-all duration-150 cursor-pointer ${
+            className={`min-h-[36px] rounded-lg text-xs font-semibold transition-all duration-150 cursor-pointer ${
               mobileTab === 'profile'
                 ? 'bg-surface text-primary border border-hairline shadow-card'
                 : 'text-muted hover:text-primary'
@@ -497,7 +497,7 @@ export function AkunPage() {
             role="tab"
             aria-selected={mobileTab === 'budget'}
             onClick={() => setMobileTab('budget')}
-            className={`min-h-[44px] rounded-lg text-xs font-semibold transition-all duration-150 cursor-pointer ${
+            className={`min-h-[36px] rounded-lg text-xs font-semibold transition-all duration-150 cursor-pointer ${
               mobileTab === 'budget'
                 ? 'bg-surface text-primary border border-hairline shadow-card'
                 : 'text-muted hover:text-primary'
@@ -508,45 +508,47 @@ export function AkunPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 lg:gap-6 items-start">
         {/* Left Column: Profile, Personalization, Export, PWA, Cross-Device Sync, SignOut */}
         <div
-          className={`lg:col-span-5 space-y-4 ${
+          className={`lg:col-span-5 space-y-2.5 sm:space-y-4 ${
             mobileTab === 'profile' ? 'block' : 'hidden lg:block'
           }`}
         >
           {/* Profile & Stats Card */}
-          <section className="rounded-2xl bg-surface border border-hairline shadow-card p-5 space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-11 h-11 rounded-2xl bg-surface-alt border border-hairline flex items-center justify-center text-income shrink-0">
-                  <User className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
+          <section className="rounded-2xl bg-surface border border-hairline shadow-card p-3.5 sm:p-5 space-y-3 sm:space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <div className="w-10 h-10 rounded-xl bg-surface-alt border border-hairline flex items-center justify-center text-income shrink-0">
+                  <User className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={1.75} aria-hidden="true" />
                 </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-primary truncate">{displayName}</p>
-                  <p className="text-[11px] text-muted font-mono truncate">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs sm:text-sm font-semibold text-primary truncate">
+                    {displayName}
+                  </p>
+                  <p className="text-[10px] sm:text-[11px] text-muted font-mono truncate">
                     ID {user?.id.slice(0, 8) ?? '-'}
                   </p>
                 </div>
               </div>
 
               <span
-                className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-medium ${
+                className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-medium whitespace-nowrap ${
                   isTempLocalAccount
                     ? 'bg-transfer/12 border-transfer/30 text-transfer'
                     : 'bg-income/12 border-income/30 text-income'
                 }`}
               >
-                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{isTempLocalAccount ? 'Sesi Lokal' : 'Tersinkron Cloud'}</span>
+                <ShieldCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span>{isTempLocalAccount ? 'Sesi Lokal' : 'Cloud Sync'}</span>
               </span>
             </div>
 
-            {/* Active Email Verification Bar + 1-Tap Copy */}
-            <div className="rounded-xl bg-surface-alt border border-hairline px-3 py-2 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
+            {/* Active Email Verification Bar + Compact 1-Tap Copy */}
+            <div className="rounded-xl bg-surface-alt border border-hairline px-2.5 py-1.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0 flex-1">
                 <Mail className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />
-                <span className="text-xs font-mono text-primary truncate">
+                <span className="text-[11px] sm:text-xs font-mono text-primary truncate">
                   {user?.email ?? '-'}
                 </span>
               </div>
@@ -555,7 +557,7 @@ export function AkunPage() {
                 onClick={() => void handleCopyEmail()}
                 disabled={!user?.email}
                 aria-label="Salin alamat email akun aktif"
-                className={`shrink-0 min-h-[36px] px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 transition-all duration-150 active:scale-[0.97] disabled:opacity-50 cursor-pointer ${
+                className={`shrink-0 px-2 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-all duration-150 active:scale-[0.97] disabled:opacity-50 cursor-pointer ${
                   copiedEmail
                     ? 'bg-income/12 border-income/30 text-income'
                     : 'bg-surface border-hairline text-primary hover:bg-pill'
@@ -563,55 +565,55 @@ export function AkunPage() {
               >
                 {copiedEmail ? (
                   <>
-                    <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                    <Check className="w-3 h-3" aria-hidden="true" />
                     <span>Tersalin</span>
                   </>
                 ) : (
                   <>
-                    <Copy className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
+                    <Copy className="w-3 h-3 text-muted" aria-hidden="true" />
                     <span>Salin Email</span>
                   </>
                 )}
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-hairline">
-              <div className="rounded-xl bg-surface-alt border border-hairline p-2.5 text-center">
-                <p className="text-base font-bold text-primary font-mono tabular-nums">
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-2 pt-2 border-t border-hairline">
+              <div className="rounded-xl bg-surface-alt border border-hairline p-2 sm:p-2.5 text-center">
+                <p className="text-sm sm:text-base font-bold text-primary font-mono tabular-nums">
                   {mainAccounts.length}
                 </p>
                 <p className="text-[10px] text-muted">Rekening</p>
               </div>
-              <div className="rounded-xl bg-surface-alt border border-hairline p-2.5 text-center">
-                <p className="text-base font-bold text-primary font-mono tabular-nums">
+              <div className="rounded-xl bg-surface-alt border border-hairline p-2 sm:p-2.5 text-center">
+                <p className="text-sm sm:text-base font-bold text-primary font-mono tabular-nums">
                   {pockets.length}
                 </p>
-                <p className="text-[10px] text-muted">Pocket Aktif</p>
+                <p className="text-[10px] text-muted">Tabunganku</p>
               </div>
-              <div className="rounded-xl bg-surface-alt border border-hairline p-2.5 text-center">
-                <p className="text-base font-bold text-primary font-mono tabular-nums">
+              <div className="rounded-xl bg-surface-alt border border-hairline p-2 sm:p-2.5 text-center">
+                <p className="text-sm sm:text-base font-bold text-primary font-mono tabular-nums">
                   {transactions.length}
                 </p>
                 <p className="text-[10px] text-muted">Transaksi</p>
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-xs pt-1">
-              <span className="flex items-center gap-2 text-muted">
-                <Database className="w-4 h-4 text-muted" aria-hidden="true" />
-                Kategori Tersinkron
+            <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs pt-1">
+              <span className="flex items-center gap-1.5 text-muted min-w-0">
+                <Database className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />
+                <span className="truncate">Kategori Tersinkron</span>
               </span>
-              <span className="text-primary font-mono tabular-nums">
+              <span className="shrink-0 whitespace-nowrap text-primary font-mono tabular-nums font-medium">
                 {loadingCategories ? '...' : `${categories.length} item`}
               </span>
             </div>
           </section>
 
           {/* Personalization, Theme & Budget Settings */}
-          <section className="rounded-2xl bg-surface border border-hairline shadow-card p-5 space-y-4">
+          <section className="rounded-2xl bg-surface border border-hairline shadow-card p-3.5 sm:p-5 space-y-3 sm:space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-primary">Preferensi Pribadi</h2>
-              <span className="inline-flex items-center gap-1 text-[11px] text-muted">
+              <h2 className="text-xs sm:text-sm font-semibold text-primary">Preferensi Pribadi</h2>
+              <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] text-muted shrink-0">
                 {syncingPrefs ? (
                   <>
                     <Loader2 className="w-3 h-3 animate-spin text-income" aria-hidden="true" />
@@ -627,7 +629,7 @@ export function AkunPage() {
             </div>
 
             <div className="space-y-1.5">
-              <span className="block text-xs font-medium text-muted">Tampilan Tema</span>
+              <span className="block text-[11px] sm:text-xs font-medium text-muted">Tampilan Tema</span>
               <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-surface-alt border border-hairline">
                 {(
                   [
@@ -640,7 +642,7 @@ export function AkunPage() {
                     key={key}
                     type="button"
                     onClick={() => setTheme(key)}
-                    className={`min-h-[44px] px-2 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-all duration-150 active:scale-[0.97] cursor-pointer ${
+                    className={`min-h-[36px] px-2 rounded-lg text-[11px] sm:text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-all duration-150 active:scale-[0.97] cursor-pointer ${
                       theme === key
                         ? 'bg-surface text-primary border border-hairline shadow-card'
                         : 'text-muted hover:text-primary'
@@ -655,7 +657,10 @@ export function AkunPage() {
 
             <form onSubmit={(e) => void handleSaveDisplayName(e)} className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label htmlFor="display-name-input" className="text-xs font-medium text-muted">
+                <label
+                  htmlFor="display-name-input"
+                  className="text-[11px] sm:text-xs font-medium text-muted"
+                >
                   Nama Tampilan
                 </label>
                 {nameSavedBadge && (
@@ -671,13 +676,13 @@ export function AkunPage() {
                   type="text"
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
-                  placeholder="Peds"
-                  className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl bg-surface-alt border border-hairline text-sm text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
+                  placeholder="Nama panggilan Anda"
+                  className="flex-1 min-w-0 h-9 px-3 rounded-lg bg-surface-alt border border-hairline text-xs text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
                 />
                 <button
                   type="submit"
                   disabled={savingName}
-                  className="min-h-[44px] px-4 rounded-xl bg-primary text-app text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90 active:scale-[0.97] transition-all disabled:opacity-50 shrink-0 cursor-pointer"
+                  className="h-9 px-3.5 rounded-lg bg-primary text-app text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90 active:scale-[0.97] transition-all disabled:opacity-50 shrink-0 cursor-pointer"
                 >
                   {savingName && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
                   <span>Simpan</span>
@@ -687,7 +692,10 @@ export function AkunPage() {
 
             <form onSubmit={(e) => void handleSaveMonthlyBudget(e)} className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label htmlFor="monthly-budget-input" className="text-xs font-medium text-muted">
+                <label
+                  htmlFor="monthly-budget-input"
+                  className="text-[11px] sm:text-xs font-medium text-muted"
+                >
                   Target Anggaran Operasional Bulanan
                 </label>
                 {budgetSavedBadge && (
@@ -699,7 +707,7 @@ export function AkunPage() {
               </div>
               <div className="flex items-center gap-2">
                 <div className="relative flex-1 min-w-0">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-muted">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-mono text-muted">
                     Rp
                   </span>
                   <input
@@ -711,14 +719,14 @@ export function AkunPage() {
                       const parsed = parseIDRInput(e.target.value);
                       setBudgetInput(parsed > 0 ? formatThousandInput(parsed) : '');
                     }}
-                    placeholder="0 (belum diatur)"
-                    className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl bg-surface-alt border border-hairline text-sm font-mono tabular-nums text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
+                    placeholder="Belum diatur"
+                    className="w-full h-9 pl-8 pr-2.5 rounded-lg bg-surface-alt border border-hairline text-xs font-mono tabular-nums text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={savingBudget}
-                  className="min-h-[44px] px-4 rounded-xl bg-income text-white dark:text-[#09090B] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90 active:scale-[0.97] transition-all disabled:opacity-50 shrink-0 cursor-pointer"
+                  className="h-9 px-3.5 rounded-lg bg-income text-white dark:text-[#09090B] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90 active:scale-[0.97] transition-all disabled:opacity-50 shrink-0 cursor-pointer"
                 >
                   {savingBudget && (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
@@ -726,20 +734,21 @@ export function AkunPage() {
                   <span>Simpan</span>
                 </button>
               </div>
-              <p className="text-[11px] text-muted leading-relaxed">
-                Digunakan untuk menghitung batas aman pengeluaran harian (Safe-to-Spend) di halaman
-                Beranda dan tersinkron otomatis ke akun Anda.
+              <p className="text-[10px] sm:text-[11px] text-muted leading-snug">
+                Menghitung batas aman harian (Safe-to-Spend) di Beranda &amp; sinkron otomatis ke cloud.
               </p>
             </form>
           </section>
 
           {/* Full Backup (.xlsx) & Monthly E-Statement (.pdf) */}
-          <section className="rounded-2xl bg-surface border border-hairline shadow-card p-5 space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1">
-                <h2 className="text-sm font-semibold text-primary">Ekspor &amp; Backup Data</h2>
-                <p className="text-xs text-muted leading-relaxed">
-                  Unduh E-Statement PDF bulan berjalan atau backup penuh seluruh transaksi ke Excel.
+          <section className="rounded-2xl bg-surface border border-hairline shadow-card p-3.5 sm:p-5 space-y-2.5 sm:space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="space-y-0.5">
+                <h2 className="text-xs sm:text-sm font-semibold text-primary">
+                  Ekspor &amp; Backup Data
+                </h2>
+                <p className="text-[11px] sm:text-xs text-muted leading-snug">
+                  Unduh E-Statement PDF bulan berjalan atau backup penuh ke Excel.
                 </p>
               </div>
               {backupSuccess && (
@@ -794,7 +803,7 @@ export function AkunPage() {
           </section>
 
           {/* Cross-Device Permanent Account Linking */}
-          <section className="rounded-2xl bg-surface border border-hairline shadow-card p-5 space-y-4">
+          <section className="rounded-2xl bg-surface border border-hairline shadow-card p-3.5 sm:p-5 space-y-3 sm:space-y-4">
             <div className="flex items-start justify-between gap-2">
               <div className="space-y-1 min-w-0">
                 <div className="flex items-center gap-2">
@@ -935,7 +944,7 @@ export function AkunPage() {
           </section>
 
           {/* PWA Install Card */}
-          <section className="rounded-2xl bg-surface border border-hairline shadow-card p-5 space-y-3">
+          <section className="rounded-2xl bg-surface border border-hairline shadow-card p-3.5 sm:p-5 space-y-2.5 sm:space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Smartphone className="w-4 h-4 text-income" strokeWidth={1.75} aria-hidden="true" />
@@ -1012,22 +1021,21 @@ export function AkunPage() {
 
         {/* Right Column: Recurring Bills, Per-Category Budgets, Custom Categories */}
         <div
-          className={`lg:col-span-7 space-y-4 ${
+          className={`lg:col-span-7 space-y-2.5 sm:space-y-4 ${
             mobileTab === 'budget' ? 'block' : 'hidden lg:block'
           }`}
         >
           {/* Recurring Bills & Subscription Reminders */}
-          <section className="rounded-2xl bg-surface border border-hairline shadow-card p-5 space-y-4">
-            <div className="space-y-1">
+          <section className="rounded-2xl bg-surface border border-hairline shadow-card p-3.5 sm:p-5 space-y-3 sm:space-y-4">
+            <div className="space-y-0.5">
               <div className="flex items-center gap-2">
                 <CalendarClock className="w-4 h-4 text-transfer" aria-hidden="true" />
-                <h2 className="text-sm font-semibold text-primary">
+                <h2 className="text-xs sm:text-sm font-semibold text-primary">
                   Pengingat Tagihan &amp; Langganan Rutin
                 </h2>
               </div>
-              <p className="text-xs text-muted">
-                Catat tagihan bulanan (kos, Wi-Fi, listrik, Spotify) agar muncul pengingat bayar 1-tap
-                di Beranda.
+              <p className="text-[11px] sm:text-xs text-muted">
+                Catat tagihan bulanan (kos, Wi-Fi, listrik, Spotify) untuk pengingat bayar 1-tap di Beranda.
               </p>
             </div>
 
@@ -1042,21 +1050,21 @@ export function AkunPage() {
 
             <form
               onSubmit={(e) => void handleAddRecurringBill(e)}
-              className="rounded-xl bg-surface-alt border border-hairline p-3.5 space-y-2.5"
+              className="rounded-xl bg-surface-alt border border-hairline p-2.5 sm:p-3.5 space-y-2"
             >
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <input
                   type="text"
                   required
                   value={billName}
                   onChange={(e) => setBillName(e.target.value)}
-                  placeholder="Nama tagihan (misal: Kos/Wi-Fi)"
+                  placeholder="Nama tagihan (Kos / Wi-Fi)"
                   aria-label="Nama tagihan"
-                  className="sm:col-span-2 w-full min-h-[44px] px-3 rounded-xl bg-surface border border-hairline text-xs text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
+                  className="sm:col-span-2 w-full h-9 px-2.5 rounded-lg bg-surface border border-hairline text-xs text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
                 />
 
                 <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono text-muted">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-mono text-muted">
                     Rp
                   </span>
                   <input
@@ -1070,12 +1078,12 @@ export function AkunPage() {
                     }}
                     placeholder="Nominal"
                     aria-label="Nominal tagihan"
-                    className="w-full min-h-[44px] pl-9 pr-3 rounded-xl bg-surface border border-hairline text-xs font-mono tabular-nums text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
+                    className="w-full h-9 pl-8 pr-2.5 rounded-lg bg-surface border border-hairline text-xs font-mono tabular-nums text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
                   />
                 </div>
 
                 <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[11px] text-muted">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] text-muted">
                     Tgl
                   </span>
                   <input
@@ -1085,9 +1093,9 @@ export function AkunPage() {
                     required
                     value={billDueDay}
                     onChange={(e) => setBillDueDay(e.target.value)}
-                    placeholder="Jatuh tempo (1-31)"
+                    placeholder="Tempo (1-31)"
                     aria-label="Tanggal jatuh tempo (1-31)"
-                    className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-surface border border-hairline text-xs font-mono tabular-nums text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
+                    className="w-full h-9 pl-9 pr-2.5 rounded-lg bg-surface border border-hairline text-xs font-mono tabular-nums text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
                   />
                 </div>
 
@@ -1095,7 +1103,7 @@ export function AkunPage() {
                   aria-label="Rekening pembayar"
                   value={billAccountId}
                   onChange={(e) => setBillAccountId(e.target.value)}
-                  className="w-full min-h-[44px] px-3 rounded-xl bg-surface border border-hairline text-xs text-primary focus:outline-none focus:border-primary"
+                  className="w-full h-9 px-2.5 rounded-lg bg-surface border border-hairline text-xs text-primary focus:outline-none focus:border-primary"
                 >
                   {mainAccounts.length === 0 ? (
                     <option value="">Belum ada rekening</option>
@@ -1112,7 +1120,7 @@ export function AkunPage() {
                   aria-label="Kategori tagihan"
                   value={billCategoryId}
                   onChange={(e) => setBillCategoryId(e.target.value)}
-                  className="w-full min-h-[44px] px-3 rounded-xl bg-surface border border-hairline text-xs text-primary focus:outline-none focus:border-primary"
+                  className="w-full h-9 px-2.5 rounded-lg bg-surface border border-hairline text-xs text-primary focus:outline-none focus:border-primary"
                 >
                   {expenseCategories.map((cat) => (
                     <option key={cat.id} value={cat.id}>
@@ -1124,7 +1132,7 @@ export function AkunPage() {
                 <button
                   type="submit"
                   disabled={savingBill}
-                  className="sm:col-span-2 w-full min-h-[44px] rounded-xl bg-primary text-app text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90 active:scale-[0.97] transition-all disabled:opacity-50 cursor-pointer"
+                  className="sm:col-span-2 w-full h-9 rounded-lg bg-primary text-app text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90 active:scale-[0.97] transition-all disabled:opacity-50 cursor-pointer"
                 >
                   {savingBill ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
@@ -1137,14 +1145,14 @@ export function AkunPage() {
             </form>
 
             {sortedBills.length > 0 && (
-              <div className="space-y-2 pt-1">
+              <div className="space-y-1.5 pt-1">
                 {sortedBills.map((bill) => {
                   const acc = accounts.find((a) => a.id === bill.accountId);
                   const cat = categories.find((c) => c.id === bill.categoryId);
                   return (
                     <div
                       key={bill.id}
-                      className="min-h-[48px] px-3 py-2 rounded-xl bg-surface-alt border border-hairline flex items-center justify-between gap-2"
+                      className="min-h-[42px] px-2.5 py-1.5 rounded-xl bg-surface-alt border border-hairline flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
@@ -1155,13 +1163,13 @@ export function AkunPage() {
                             Tgl {bill.dueDay}
                           </span>
                         </div>
-                        <p className="text-[11px] text-muted truncate">
+                        <p className="text-[10px] sm:text-[11px] text-muted truncate">
                           {acc?.name ?? 'Rekening utama'}
                           {cat ? ` · ${cat.name}` : ''}
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         <span className="text-xs font-mono tabular-nums font-semibold text-primary">
                           {formatIDR(bill.amount)}
                         </span>
@@ -1169,7 +1177,7 @@ export function AkunPage() {
                           type="button"
                           onClick={() => void deleteRecurringBill(bill.id)}
                           aria-label={`Hapus tagihan ${bill.name}`}
-                          className="min-h-[44px] min-w-[44px] -mr-2 rounded-lg flex items-center justify-center text-expense hover:bg-expense/10 cursor-pointer"
+                          className="h-8 w-8 rounded-lg flex items-center justify-center text-expense hover:bg-expense/10 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1182,11 +1190,13 @@ export function AkunPage() {
           </section>
 
           {/* Per-Category Budget Caps */}
-          <section className="rounded-2xl bg-surface border border-hairline shadow-card p-5 space-y-4">
-            <div className="space-y-1">
-              <h2 className="text-sm font-semibold text-primary">Batas Anggaran per Kategori</h2>
-              <p className="text-xs text-muted">
-                Atur batas pengeluaran bulanan untuk kategori tertentu agar muncul di Beranda.
+          <section className="rounded-2xl bg-surface border border-hairline shadow-card p-3.5 sm:p-5 space-y-3 sm:space-y-4">
+            <div className="space-y-0.5">
+              <h2 className="text-xs sm:text-sm font-semibold text-primary">
+                Batas Anggaran per Kategori
+              </h2>
+              <p className="text-[11px] sm:text-xs text-muted">
+                Atur batas bulanan untuk kategori tertentu agar muncul di Beranda.
               </p>
             </div>
 
@@ -1198,7 +1208,7 @@ export function AkunPage() {
                 aria-label="Pilih kategori pengeluaran"
                 value={selectedBudgetCatId}
                 onChange={(e) => setSelectedBudgetCatId(e.target.value)}
-                className="sm:col-span-5 min-h-[44px] px-3 rounded-xl bg-surface-alt border border-hairline text-xs text-primary focus:outline-none focus:border-primary"
+                className="sm:col-span-5 h-9 px-2.5 rounded-lg bg-surface-alt border border-hairline text-xs text-primary focus:outline-none focus:border-primary"
               >
                 {expenseCategories.map((cat) => (
                   <option key={cat.id} value={cat.id}>
@@ -1208,7 +1218,7 @@ export function AkunPage() {
               </select>
 
               <div className="sm:col-span-4 relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono text-muted">
+                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-mono text-muted">
                   Rp
                 </span>
                 <input
@@ -1221,31 +1231,31 @@ export function AkunPage() {
                   }}
                   placeholder="Batas bulanan"
                   aria-label="Nominal batas anggaran kategori"
-                  className="w-full min-h-[44px] pl-9 pr-3 rounded-xl bg-surface-alt border border-hairline text-xs font-mono tabular-nums text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
+                  className="w-full h-9 pl-8 pr-2.5 rounded-lg bg-surface-alt border border-hairline text-xs font-mono tabular-nums text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={!selectedBudgetCatId}
-                className="sm:col-span-3 min-h-[44px] rounded-xl bg-income text-white dark:text-[#09090B] text-xs font-semibold transition-all duration-150 active:scale-[0.97] hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                className="sm:col-span-3 h-9 px-3 rounded-lg bg-income text-white dark:text-[#09090B] text-xs font-semibold transition-all duration-150 active:scale-[0.97] hover:opacity-90 disabled:opacity-50 cursor-pointer"
               >
                 Simpan Batas
               </button>
             </form>
 
             {activeCapList.length > 0 && (
-              <div className="space-y-2 pt-2 border-t border-hairline">
+              <div className="space-y-1.5 pt-2 border-t border-hairline">
                 {activeCapList.map(({ id, limit, cat }) => (
                   <div
                     key={id}
-                    className="min-h-[44px] px-3 py-2 rounded-xl bg-surface-alt border border-hairline flex items-center justify-between gap-2"
+                    className="min-h-[40px] px-2.5 py-1.5 rounded-xl bg-surface-alt border border-hairline flex items-center justify-between gap-2"
                   >
                     <span className="inline-flex items-center gap-2 text-xs font-medium text-primary truncate">
                       <CategoryIcon name={cat.icon} className="w-4 h-4 text-muted shrink-0" />
                       <span className="truncate">{cat.name}</span>
                     </span>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <span className="text-xs font-mono tabular-nums font-semibold text-primary">
                         {formatIDR(limit)}
                       </span>
@@ -1253,7 +1263,7 @@ export function AkunPage() {
                         type="button"
                         onClick={() => void saveCategoryBudget(id, 0)}
                         aria-label={`Hapus batas ${cat.name}`}
-                        className="min-h-[44px] min-w-[44px] -mr-2 rounded-lg flex items-center justify-center text-expense hover:bg-expense/10 cursor-pointer"
+                        className="h-8 w-8 rounded-lg flex items-center justify-center text-expense hover:bg-expense/10 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -1265,11 +1275,13 @@ export function AkunPage() {
           </section>
 
           {/* Custom Category Management */}
-          <section className="rounded-2xl bg-surface border border-hairline shadow-card p-5 space-y-4">
+          <section className="rounded-2xl bg-surface border border-hairline shadow-card p-3.5 sm:p-5 space-y-3 sm:space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-semibold text-primary">Kelola Kategori</h2>
-                <p className="text-xs text-muted">Tambah atau hapus kategori transaksi Anda</p>
+                <h2 className="text-xs sm:text-sm font-semibold text-primary">Kelola Kategori</h2>
+                <p className="text-[11px] sm:text-xs text-muted">
+                  Tambah atau hapus kategori transaksi Anda
+                </p>
               </div>
             </div>
 
@@ -1287,7 +1299,7 @@ export function AkunPage() {
                     setCatTab(key);
                     setConfirmDeleteCatId(null);
                   }}
-                  className={`min-h-[44px] rounded-lg text-xs font-medium transition-all duration-150 cursor-pointer ${
+                  className={`min-h-[36px] rounded-lg text-[11px] sm:text-xs font-medium transition-all duration-150 cursor-pointer ${
                     catTab === key
                       ? 'bg-surface text-primary border border-hairline shadow-card'
                       : 'text-muted hover:text-primary'
@@ -1309,7 +1321,7 @@ export function AkunPage() {
 
             <form
               onSubmit={(e) => void handleAddCategory(e)}
-              className="rounded-xl bg-surface-alt border border-hairline p-3.5 space-y-3"
+              className="rounded-xl bg-surface-alt border border-hairline p-2.5 sm:p-3.5 space-y-2.5"
             >
               <div className="flex items-center gap-2">
                 <input
@@ -1317,14 +1329,14 @@ export function AkunPage() {
                   required
                   value={newCatName}
                   onChange={(e) => setNewCatName(e.target.value)}
-                  placeholder={`Nama kategori ${catTab === 'income' ? 'pemasukan' : 'pengeluaran'} baru`}
+                  placeholder={`Kategori ${catTab === 'income' ? 'pemasukan' : 'pengeluaran'} baru`}
                   aria-label="Nama kategori baru"
-                  className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl bg-surface border border-hairline text-xs text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
+                  className="flex-1 min-w-0 h-9 px-2.5 rounded-lg bg-surface border border-hairline text-xs text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
                 />
                 <button
                   type="submit"
                   disabled={savingCat || !newCatName.trim()}
-                  className="min-h-[44px] px-3.5 rounded-xl bg-primary text-app text-xs font-semibold inline-flex items-center gap-1.5 transition-all duration-150 active:scale-[0.97] disabled:opacity-50 shrink-0 cursor-pointer"
+                  className="h-9 px-3 rounded-lg bg-primary text-app text-xs font-semibold inline-flex items-center gap-1 transition-all duration-150 active:scale-[0.97] disabled:opacity-50 shrink-0 cursor-pointer"
                 >
                   {savingCat ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
@@ -1335,7 +1347,7 @@ export function AkunPage() {
                 </button>
               </div>
 
-              <div className="grid grid-cols-5 sm:grid-cols-7 gap-2">
+              <div className="grid grid-cols-6 sm:grid-cols-8 gap-1.5">
                 {SELECTABLE_CATEGORY_ICONS.map((iconKey) => {
                   const selected = newCatIcon === iconKey;
                   return (
@@ -1344,43 +1356,43 @@ export function AkunPage() {
                       type="button"
                       onClick={() => setNewCatIcon(iconKey)}
                       aria-label={`Pilih ikon ${iconKey}`}
-                      className={`min-h-[44px] min-w-[44px] rounded-xl border flex items-center justify-center transition-all duration-150 active:scale-[0.97] cursor-pointer ${
+                      className={`h-9 rounded-lg border flex items-center justify-center transition-all duration-150 active:scale-[0.97] cursor-pointer ${
                         selected
                           ? 'bg-pill border-primary text-primary'
                           : 'bg-surface border-hairline text-muted hover:text-primary'
                       }`}
                     >
-                      <CategoryIcon name={iconKey} className="w-4 h-4" />
+                      <CategoryIcon name={iconKey} className="w-3.5 h-3.5" />
                     </button>
                   );
                 })}
               </div>
             </form>
 
-            <ul className="space-y-2">
+            <ul className="space-y-1.5">
               {visibleCategories.map((cat) => {
                 const isConfirming = confirmDeleteCatId === cat.id;
                 const protectedSystem = isSystemCategory(cat.name);
                 return (
                   <li
                     key={cat.id}
-                    className="min-h-[48px] px-3 py-2 rounded-xl bg-surface-alt border border-hairline flex items-center justify-between gap-2"
+                    className="min-h-[42px] px-2.5 py-1.5 rounded-xl bg-surface-alt border border-hairline flex items-center justify-between gap-2"
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
                       <span
-                        className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${
+                        className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${
                           cat.type === 'income'
                             ? 'bg-income/12 border-income/30 text-income'
                             : 'bg-expense/12 border-expense/30 text-expense'
                         }`}
                       >
-                        <CategoryIcon name={cat.icon} className="w-4 h-4" />
+                        <CategoryIcon name={cat.icon} className="w-3.5 h-3.5" />
                       </span>
                       <span className="text-xs font-medium text-primary truncate">{cat.name}</span>
                     </div>
 
                     {protectedSystem ? (
-                      <span className="shrink-0 px-2.5 py-1 rounded-full bg-surface border border-hairline text-[10px] font-medium text-muted">
+                      <span className="shrink-0 px-2 py-0.5 rounded-full bg-surface border border-hairline text-[10px] font-medium text-muted">
                         Sistem
                       </span>
                     ) : isConfirming ? (
@@ -1388,14 +1400,14 @@ export function AkunPage() {
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteCatId(null)}
-                          className="min-h-[40px] px-2.5 rounded-lg bg-surface border border-hairline text-[11px] text-primary cursor-pointer"
+                          className="h-8 px-2.5 rounded-lg bg-surface border border-hairline text-[11px] text-primary cursor-pointer"
                         >
                           Batal
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleDeleteCategory(cat.id)}
-                          className="min-h-[40px] px-2.5 rounded-lg bg-expense text-white text-[11px] font-semibold cursor-pointer"
+                          className="h-8 px-2.5 rounded-lg bg-expense text-white text-[11px] font-semibold cursor-pointer"
                         >
                           Hapus
                         </button>
@@ -1405,9 +1417,9 @@ export function AkunPage() {
                         type="button"
                         onClick={() => setConfirmDeleteCatId(cat.id)}
                         aria-label={`Hapus kategori ${cat.name}`}
-                        className="min-h-[44px] min-w-[44px] -mr-1 rounded-xl flex items-center justify-center text-muted hover:text-expense hover:bg-expense/10 transition-colors cursor-pointer"
+                        className="h-8 w-8 rounded-lg flex items-center justify-center text-muted hover:text-expense hover:bg-expense/10 transition-colors cursor-pointer"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     )}
                   </li>

@@ -260,49 +260,48 @@ export function RekeningPage() {
     : 0;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 lg:gap-6 items-start">
       {/* Left Summary Column */}
-      <div className="lg:col-span-4 space-y-4">
-        <section className="rounded-2xl bg-surface bg-gradient-to-br from-emerald-500/10 via-transparent to-slate-500/5 border border-hairline shadow-card p-5 space-y-3">
-          <div className="flex items-start justify-between gap-3">
-            <div className="space-y-1">
-              <p className="text-xs font-medium text-muted">Saldo Fisik Gabungan</p>
-              <p className="text-2xl font-bold tracking-tight text-primary font-mono tabular-nums">
-                {formatIDR(totalPhysicalBalance)}
-              </p>
-            </div>
-            {mainAccounts.length > 0 && (
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => openCreatePocket(mainAccounts[0].id)}
-                  className="min-h-[44px] px-3 rounded-xl bg-income/12 border border-income/30 text-income text-xs font-semibold inline-flex items-center gap-1 transition-all duration-150 active:scale-[0.97] hover:bg-income/20 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" strokeWidth={2.25} aria-hidden="true" />
-                  <span>Tabungan</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openCreateModal()}
-                  className="min-h-[44px] px-3 rounded-xl bg-primary text-app text-xs font-semibold inline-flex items-center gap-1 transition-all duration-150 active:scale-[0.97] hover:opacity-90 cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" strokeWidth={2.25} aria-hidden="true" />
-                  <span>Rekening</span>
-                </button>
-              </div>
-            )}
+      <div className="lg:col-span-4 space-y-2.5 sm:space-y-4">
+        <section className="rounded-2xl bg-surface bg-gradient-to-br from-emerald-500/10 via-transparent to-slate-500/5 border border-hairline shadow-card p-3 sm:p-5 space-y-2.5 sm:space-y-3">
+          <div className="space-y-0.5">
+            <p className="text-[11px] sm:text-xs font-medium text-muted">Saldo Fisik Gabungan</p>
+            <p className="text-xl sm:text-2xl font-bold tracking-tight text-primary font-mono tabular-nums">
+              {formatIDR(totalPhysicalBalance)}
+            </p>
           </div>
 
-          <div className="pt-3 border-t border-hairline space-y-1.5">
+          {mainAccounts.length > 0 && (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => openCreatePocket(mainAccounts[0].id)}
+                className="min-h-[38px] sm:min-h-[42px] px-2.5 rounded-xl bg-income/12 border border-income/30 text-income text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-all duration-150 active:scale-[0.97] hover:bg-income/20 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
+                <span>+ Tabungan</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openCreateModal()}
+                className="min-h-[38px] sm:min-h-[42px] px-2.5 rounded-xl bg-primary text-app text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-all duration-150 active:scale-[0.97] hover:opacity-90 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
+                <span>+ Rekening</span>
+              </button>
+            </div>
+          )}
+
+          <div className="pt-2.5 border-t border-hairline space-y-1">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs text-muted">Total Saldo Bebas Pakai</span>
-              <span className="text-sm font-semibold text-income font-mono tabular-nums">
+              <span className="text-[11px] sm:text-xs text-muted">Total Saldo Bebas Pakai</span>
+              <span className="text-xs sm:text-sm font-semibold text-income font-mono tabular-nums">
                 {formatIDR(totalFreeBalance)}
               </span>
             </div>
             {totalAllocatedBalance > 0 && (
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-muted">Teralokasi di Pocket</span>
+                <span className="text-[11px] sm:text-xs text-muted">Teralokasi di Tabunganku</span>
                 <span className="text-xs font-medium text-primary font-mono tabular-nums">
                   {formatIDR(totalAllocatedBalance)}
                 </span>
@@ -322,7 +321,7 @@ export function RekeningPage() {
       </div>
 
       {/* Right Main Accounts & Pockets Column */}
-      <div className="lg:col-span-8 space-y-4">
+      <div className="lg:col-span-8 space-y-2.5 sm:space-y-4">
         {error && (
           <div className="rounded-2xl bg-expense/12 border border-expense/30 p-3 flex items-center justify-between gap-3">
             <p className="text-xs text-expense">{error}</p>
@@ -401,21 +400,21 @@ export function RekeningPage() {
             </div>
           </section>
         ) : (
-          <section className="space-y-4">
+          <section className="space-y-3 sm:space-y-4">
             {mainAccounts.map((acc) => {
               const accent = acc.color ?? '#10B981';
               const childPockets = pocketsByParent[acc.id] ?? [];
 
               return (
-                <div key={acc.id} className="space-y-2.5">
+                <div key={acc.id} className="space-y-2">
                   <article
                     style={{ borderTopColor: accent }}
-                    className="rounded-2xl bg-surface border border-hairline border-t-2 shadow-card p-4 space-y-3"
+                    className="rounded-2xl bg-surface border border-hairline border-t-2 shadow-card p-3 sm:p-4 space-y-2.5"
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
                         <div
-                          className="w-10 h-10 rounded-xl border flex items-center justify-center shrink-0"
+                          className="w-9 h-9 rounded-xl border flex items-center justify-center shrink-0"
                           style={{
                             color: accent,
                             borderColor: `${accent}40`,
@@ -425,9 +424,11 @@ export function RekeningPage() {
                           <AccountTypeIcon type={acc.type} className="w-4 h-4" />
                         </div>
                         <div className="min-w-0">
-                          <h2 className="text-sm font-semibold text-primary truncate">{acc.name}</h2>
+                          <h2 className="text-xs sm:text-sm font-semibold text-primary truncate">
+                            {acc.name}
+                          </h2>
                           <span
-                            className="inline-block mt-1 text-[11px] font-medium px-2 py-0.5 rounded-md border"
+                            className="inline-block mt-0.5 text-[10px] font-medium px-1.5 py-0.5 rounded-md border"
                             style={{
                               color: accent,
                               borderColor: `${accent}35`,
@@ -440,24 +441,24 @@ export function RekeningPage() {
                       </div>
 
                       <div className="text-right shrink-0">
-                        <p className="text-[11px] text-muted">Saldo Fisik</p>
-                        <p className="text-base font-bold text-primary font-mono tabular-nums">
+                        <p className="text-[10px] sm:text-[11px] text-muted">Saldo Fisik</p>
+                        <p className="text-sm sm:text-base font-bold text-primary font-mono tabular-nums tracking-tight">
                           {formatIDR(acc.physicalBalance)}
                         </p>
                       </div>
                     </div>
 
-                    <div className="rounded-xl bg-surface-alt border border-hairline px-3 py-2 space-y-1">
+                    <div className="rounded-xl bg-surface-alt border border-hairline px-2.5 py-1.5 space-y-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs text-muted">Saldo Bebas Pakai</span>
+                        <span className="text-[11px] sm:text-xs text-muted">Saldo Bebas Pakai</span>
                         <span className="text-xs font-semibold text-income font-mono tabular-nums">
                           {formatIDR(acc.freeBalance)}
                         </span>
                       </div>
                       {acc.allocatedBalance > 0 && (
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] text-muted">
-                            Pocket ({childPockets.length})
+                          <span className="text-[10px] sm:text-[11px] text-muted">
+                            Tabunganku ({childPockets.length})
                           </span>
                           <span className="text-[11px] text-secondary font-mono tabular-nums">
                             {formatIDR(acc.allocatedBalance)}
@@ -466,31 +467,31 @@ export function RekeningPage() {
                       )}
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-3 gap-1.5">
                       <button
                         type="button"
                         onClick={() => openEditModal(acc)}
-                        className="min-h-[44px] px-2 rounded-xl bg-surface-alt border border-hairline text-xs font-medium text-primary inline-flex items-center justify-center gap-1.5 hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
+                        className="min-h-[36px] px-2 py-1.5 rounded-xl bg-surface-alt border border-hairline text-[11px] font-medium text-primary inline-flex items-center justify-center gap-1 whitespace-nowrap hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
                       >
-                        <Pencil className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
+                        <Pencil className="w-3 h-3 text-muted shrink-0" aria-hidden="true" />
                         <span>Edit</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => openReconcileModal(acc)}
-                        className="min-h-[44px] px-2 rounded-xl bg-surface-alt border border-hairline text-xs font-medium text-primary inline-flex items-center justify-center gap-1.5 hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
+                        className="min-h-[36px] px-2 py-1.5 rounded-xl bg-surface-alt border border-hairline text-[11px] font-medium text-primary inline-flex items-center justify-center gap-1 whitespace-nowrap hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
                       >
-                        <Scale className="w-3.5 h-3.5 text-transfer" aria-hidden="true" />
+                        <Scale className="w-3 h-3 text-transfer shrink-0" aria-hidden="true" />
                         <span>Sesuaikan</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => openCreatePocket(acc.id)}
-                        className="min-h-[44px] px-2 rounded-xl bg-surface-alt border border-hairline text-xs font-medium text-income inline-flex items-center justify-center gap-1 hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
+                        className="min-h-[36px] px-2 py-1.5 rounded-xl bg-surface-alt border border-hairline text-[11px] font-medium text-income inline-flex items-center justify-center gap-1 whitespace-nowrap hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
                       >
-                        <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                        <Plus className="w-3 h-3 shrink-0" aria-hidden="true" />
                         <span>Tabungan</span>
                       </button>
                     </div>
@@ -527,7 +528,7 @@ export function RekeningPage() {
                             style={{ borderLeftColor: pocketColor }}
                             className="pl-3 border-l-2"
                           >
-                            <div className="rounded-2xl bg-surface border border-hairline shadow-card p-3.5 space-y-3">
+                            <div className="rounded-2xl bg-surface border border-hairline shadow-card p-3 space-y-2">
                               <div className="flex items-start justify-between gap-2">
                                 <div className="flex items-start gap-2.5 min-w-0">
                                   <div
@@ -659,9 +660,9 @@ export function RekeningPage() {
                                       isOperational: false,
                                     })
                                   }
-                                  className="min-h-[42px] px-2 rounded-xl bg-income/10 border border-income/30 text-[11px] font-semibold text-income inline-flex items-center justify-center gap-1 hover:bg-income/20 transition-all duration-150 active:scale-[0.97] cursor-pointer"
+                                  className="min-h-[36px] px-2 py-1.5 rounded-xl bg-income/10 border border-income/30 text-[11px] font-semibold text-income inline-flex items-center justify-center gap-1 whitespace-nowrap hover:bg-income/20 transition-all duration-150 active:scale-[0.97] cursor-pointer"
                                 >
-                                  <ArrowDownToLine className="w-3.5 h-3.5" aria-hidden="true" />
+                                  <ArrowDownToLine className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                                   <span>+ Setor</span>
                                 </button>
 
@@ -676,9 +677,9 @@ export function RekeningPage() {
                                       isOperational: false,
                                     })
                                   }
-                                  className="min-h-[42px] px-2 rounded-xl bg-surface-alt border border-hairline text-[11px] font-semibold text-transfer inline-flex items-center justify-center gap-1 hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
+                                  className="min-h-[36px] px-2 py-1.5 rounded-xl bg-surface-alt border border-hairline text-[11px] font-semibold text-transfer inline-flex items-center justify-center gap-1 whitespace-nowrap hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
                                 >
-                                  <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
+                                  <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                                   <span>Tarik</span>
                                 </button>
 
@@ -690,9 +691,9 @@ export function RekeningPage() {
                                       accountId: pocket.id,
                                     })
                                   }
-                                  className="min-h-[42px] px-2 rounded-xl bg-surface-alt border border-hairline text-[11px] font-medium text-expense inline-flex items-center justify-center gap-1 hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
+                                  className="min-h-[36px] px-2 py-1.5 rounded-xl bg-surface-alt border border-hairline text-[11px] font-medium text-expense inline-flex items-center justify-center gap-1 whitespace-nowrap hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
                                 >
-                                  <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                                  <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                                   <span>Pakai</span>
                                 </button>
                               </div>

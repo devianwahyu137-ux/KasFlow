@@ -388,19 +388,19 @@ export function QuickTransactionModal({
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-[440px] max-h-[90dvh] overflow-y-auto bg-surface border-t sm:border border-hairline shadow-card rounded-t-3xl sm:rounded-2xl p-4 sm:p-5 pb-6 space-y-4"
+        className="w-full sm:max-w-[440px] max-h-[92dvh] overflow-y-auto bg-surface border-t sm:border border-hairline shadow-card rounded-t-3xl sm:rounded-2xl p-3.5 sm:p-5 pb-5 space-y-3"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sm:hidden w-10 h-1 rounded-full bg-hairline mx-auto -mt-1" aria-hidden="true" />
         <div className="flex items-center justify-between gap-2">
-          <h2 id="quick-tx-title" className="text-base font-semibold text-primary">
+          <h2 id="quick-tx-title" className="text-sm sm:text-base font-semibold text-primary">
             {isEditing ? 'Edit Transaksi' : 'Catat Transaksi'}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Tutup modal transaksi"
-            className="min-h-[44px] min-w-[44px] -mr-2 rounded-xl flex items-center justify-center text-muted hover:text-primary hover:bg-surface-alt transition-all duration-150 active:scale-[0.97] cursor-pointer"
+            className="min-h-[38px] min-w-[38px] -mr-1 rounded-xl flex items-center justify-center text-muted hover:text-primary hover:bg-surface-alt transition-all duration-150 active:scale-[0.97] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -518,14 +518,14 @@ export function QuickTransactionModal({
             </button>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-3">
             {/* Tactile Amount Input */}
-            <div className="rounded-2xl bg-surface-alt border border-hairline p-4 space-y-3">
+            <div className="rounded-2xl bg-surface-alt border border-hairline p-3 space-y-2">
               <label htmlFor="quick-amount" className="block text-[11px] font-medium text-muted">
                 Nominal
               </label>
               <div className="flex items-baseline gap-2">
-                <span className={`text-lg font-semibold font-mono ${currentMeta.textClass}`}>
+                <span className={`text-base sm:text-lg font-semibold font-mono ${currentMeta.textClass}`}>
                   Rp
                 </span>
                 <input
@@ -536,17 +536,17 @@ export function QuickTransactionModal({
                   value={formatThousandInput(amount)}
                   onChange={(e) => setAmount(parseIDRInput(e.target.value))}
                   placeholder="0"
-                  className="w-full bg-transparent text-3xl font-bold font-mono tabular-nums text-primary placeholder:text-muted/40 focus:outline-none"
+                  className="w-full bg-transparent text-2xl sm:text-3xl font-bold font-mono tabular-nums text-primary placeholder:text-muted/40 focus:outline-none"
                 />
               </div>
 
-              <div className="flex items-center gap-1.5 overflow-x-auto pt-1 pr-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto pt-0.5 pr-2">
                 {QUICK_AMOUNTS.map(({ label, value }) => (
                   <button
                     key={label}
                     type="button"
                     onClick={() => setAmount((prev) => Math.min(prev + value, 999_999_999_999))}
-                    className="min-h-[44px] shrink-0 px-3 rounded-xl bg-surface border border-hairline text-xs font-mono font-medium text-primary hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
+                    className="min-h-[34px] shrink-0 px-2.5 rounded-lg bg-surface border border-hairline text-[11px] font-mono font-medium text-primary hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
                   >
                     {label}
                   </button>
@@ -554,7 +554,7 @@ export function QuickTransactionModal({
                 <button
                   type="button"
                   onClick={() => setAmount(0)}
-                  className="min-h-[44px] shrink-0 px-3 rounded-xl bg-surface border border-hairline text-xs font-medium text-muted hover:text-primary hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
+                  className="min-h-[34px] shrink-0 px-2.5 rounded-lg bg-surface border border-hairline text-[11px] font-medium text-muted hover:text-primary hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
                 >
                   Reset
                 </button>
@@ -726,9 +726,9 @@ export function QuickTransactionModal({
 
             {/* Category Grid */}
             {showCategoryGrid && (
-              <div className="space-y-2">
-                <span className="block text-xs font-medium text-muted">Kategori</span>
-                <div className="grid grid-cols-4 gap-2">
+              <div className="space-y-1.5">
+                <span className="block text-[11px] sm:text-xs font-medium text-muted">Kategori</span>
+                <div className="grid grid-cols-4 gap-1.5">
                   {activeCategories.map((cat) => {
                     const selected = categoryId === cat.id;
                     return (
@@ -736,13 +736,13 @@ export function QuickTransactionModal({
                         key={cat.id}
                         type="button"
                         onClick={() => handleSelectCategory(cat)}
-                        className={`min-h-[60px] px-1.5 py-2 rounded-xl border flex flex-col items-center justify-center gap-1.5 text-center transition-all duration-150 active:scale-[0.97] cursor-pointer ${
+                        className={`min-h-[54px] px-1 py-1.5 rounded-xl border flex flex-col items-center justify-center gap-1 text-center transition-all duration-150 active:scale-[0.97] cursor-pointer ${
                           selected
                             ? `bg-pill ${currentMeta.activeBorderClass} text-primary`
                             : 'bg-surface-alt border-hairline text-muted hover:text-primary'
                         }`}
                       >
-                        <CategoryIcon name={cat.icon} className="w-4 h-4" />
+                        <CategoryIcon name={cat.icon} className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                         <span className="text-[10px] leading-tight line-clamp-2">{cat.name}</span>
                       </button>
                     );
@@ -780,14 +780,14 @@ export function QuickTransactionModal({
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="Catatan singkat (opsional)"
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-alt border border-hairline text-xs text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
+                  className="w-full h-9 sm:h-10 px-3 rounded-lg bg-surface-alt border border-hairline text-xs text-primary placeholder:text-muted/60 focus:outline-none focus:border-primary"
                 />
                 <input
                   type="datetime-local"
                   aria-label="Tanggal dan waktu transaksi"
                   value={txDateLocal}
                   onChange={(e) => setTxDateLocal(e.target.value)}
-                  className="w-full min-h-[44px] px-3 rounded-xl bg-surface-alt border border-hairline text-xs font-mono text-primary focus:outline-none focus:border-primary"
+                  className="w-full h-9 sm:h-10 px-2.5 rounded-lg bg-surface-alt border border-hairline text-xs font-mono text-primary focus:outline-none focus:border-primary"
                 />
               </div>
             </div>

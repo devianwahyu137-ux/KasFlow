@@ -334,22 +334,24 @@ export function LaporanPage() {
   );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5 sm:space-y-4">
       {/* Action Header with Dual Export Buttons */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-        <p className="text-xs text-muted">Analisis arus kas, tren harian &amp; e-statement</p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <p className="text-[11px] sm:text-xs text-muted">
+          Analisis arus kas, tren harian &amp; e-statement
+        </p>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => void handleExportPdf()}
             disabled={exportingKind !== null || loading}
-            className="flex-1 sm:flex-none min-h-[44px] px-3.5 rounded-xl bg-income text-white dark:text-[#09090B] text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-card hover:opacity-90 transition-all duration-150 active:scale-[0.97] disabled:opacity-50 cursor-pointer"
+            className="min-h-[38px] sm:min-h-[42px] px-3 rounded-xl bg-income text-white dark:text-[#09090B] text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-card hover:opacity-90 transition-all duration-150 active:scale-[0.97] disabled:opacity-50 cursor-pointer"
           >
             {exportingKind === 'pdf' ? (
-              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
             ) : (
-              <FileText className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+              <FileText className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
             )}
             <span>{exportingKind === 'pdf' ? 'Menyiapkan...' : 'Export PDF'}</span>
           </button>
@@ -358,12 +360,12 @@ export function LaporanPage() {
             type="button"
             onClick={() => void handleExportExcel()}
             disabled={exportingKind !== null || loading}
-            className="flex-1 sm:flex-none min-h-[44px] px-3.5 rounded-xl bg-surface border border-hairline shadow-card text-xs font-semibold text-primary inline-flex items-center justify-center gap-1.5 hover:bg-surface-alt transition-all duration-150 active:scale-[0.97] disabled:opacity-50 cursor-pointer"
+            className="min-h-[38px] sm:min-h-[42px] px-3 rounded-xl bg-surface border border-hairline shadow-card text-[11px] sm:text-xs font-semibold text-primary inline-flex items-center justify-center gap-1.5 hover:bg-surface-alt transition-all duration-150 active:scale-[0.97] disabled:opacity-50 cursor-pointer"
           >
             {exportingKind === 'excel' ? (
-              <Loader2 className="w-4 h-4 animate-spin text-income" aria-hidden="true" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-income" aria-hidden="true" />
             ) : (
-              <FileSpreadsheet className="w-4 h-4 text-income" strokeWidth={1.75} aria-hidden="true" />
+              <FileSpreadsheet className="w-3.5 h-3.5 text-income" strokeWidth={1.75} aria-hidden="true" />
             )}
             <span>{exportingKind === 'excel' ? 'Menyiapkan...' : 'Export Excel'}</span>
           </button>
@@ -380,31 +382,25 @@ export function LaporanPage() {
       )}
 
       {/* Compact Single-Card Multi-Dimensional Filter Strip */}
-      <section className="rounded-2xl bg-surface border border-hairline shadow-card p-3.5 space-y-2.5">
-        <div className="relative">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 pr-8">
-            {PERIOD_PRESETS.map(({ key, label }) => {
-              const active = periodPreset === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setPeriodPreset(key)}
-                  className={`min-h-[40px] shrink-0 whitespace-nowrap px-3 rounded-xl border text-xs font-medium transition-all duration-150 active:scale-[0.97] cursor-pointer ${
-                    active
-                      ? 'bg-pill border-primary text-primary'
-                      : 'bg-surface-alt border-hairline text-muted hover:text-primary'
-                  }`}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-[var(--bg-surface)] to-transparent"
-          />
+      <section className="rounded-2xl bg-surface border border-hairline shadow-card p-3 sm:p-4 space-y-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {PERIOD_PRESETS.map(({ key, label }) => {
+            const active = periodPreset === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setPeriodPreset(key)}
+                className={`min-h-[32px] sm:min-h-[36px] whitespace-nowrap px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-all duration-150 active:scale-[0.97] cursor-pointer ${
+                  active
+                    ? 'bg-pill border-primary text-primary'
+                    : 'bg-surface-alt border-hairline text-muted hover:text-primary'
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
         </div>
 
         {periodPreset === 'custom' && (
@@ -415,7 +411,7 @@ export function LaporanPage() {
               type="date"
               value={customStart}
               onChange={(e) => setCustomStart(e.target.value)}
-              className="w-full min-h-[44px] px-2.5 rounded-xl bg-surface-alt border border-hairline text-xs font-mono text-primary focus:outline-none focus:border-primary"
+              className="w-full h-9 px-2.5 rounded-lg bg-surface-alt border border-hairline text-xs font-mono text-primary focus:outline-none focus:border-primary"
             />
             <input
               id="filter-end"
@@ -423,16 +419,16 @@ export function LaporanPage() {
               type="date"
               value={customEnd}
               onChange={(e) => setCustomEnd(e.target.value)}
-              className="w-full min-h-[44px] px-2.5 rounded-xl bg-surface-alt border border-hairline text-xs font-mono text-primary focus:outline-none focus:border-primary"
+              className="w-full h-9 px-2.5 rounded-lg bg-surface-alt border border-hairline text-xs font-mono text-primary focus:outline-none focus:border-primary"
             />
           </div>
         )}
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setSelectedAccountId('all')}
-            className={`min-h-[40px] shrink-0 px-3 rounded-xl border text-xs font-medium transition-all duration-150 active:scale-[0.97] cursor-pointer ${
+            className={`min-h-[32px] sm:min-h-[36px] px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-all duration-150 active:scale-[0.97] cursor-pointer ${
               selectedAccountId === 'all'
                 ? 'bg-pill border-primary text-primary'
                 : 'bg-surface-alt border-hairline text-muted hover:text-primary'
@@ -447,13 +443,13 @@ export function LaporanPage() {
                 key={acc.id}
                 type="button"
                 onClick={() => setSelectedAccountId(acc.id)}
-                className={`min-h-[40px] shrink-0 px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-all duration-150 active:scale-[0.97] cursor-pointer ${
+                className={`min-h-[32px] sm:min-h-[36px] px-2.5 py-1 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 transition-all duration-150 active:scale-[0.97] cursor-pointer ${
                   active
                     ? 'bg-pill border-primary text-primary'
                     : 'bg-surface-alt border-hairline text-muted hover:text-primary'
                 }`}
               >
-                {acc.isPocket && <PiggyBank className="w-3 h-3 text-income" aria-hidden="true" />}
+                {acc.isPocket && <PiggyBank className="w-3 h-3 text-income shrink-0" aria-hidden="true" />}
                 <span>{acc.label}</span>
               </button>
             );
@@ -464,7 +460,7 @@ export function LaporanPage() {
               role="switch"
               aria-checked={includeChildPockets}
               onClick={() => setIncludeChildPockets((prev) => !prev)}
-              className={`min-h-[40px] shrink-0 px-2.5 rounded-xl border text-xs font-medium transition-all duration-150 cursor-pointer ${
+              className={`min-h-[32px] sm:min-h-[36px] px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-all duration-150 cursor-pointer ${
                 includeChildPockets
                   ? 'bg-income/12 border-income/35 text-income'
                   : 'bg-surface-alt border-hairline text-muted'
@@ -483,7 +479,7 @@ export function LaporanPage() {
                 key={key}
                 type="button"
                 onClick={() => setOperationalScope(key)}
-                className={`min-h-[40px] px-1.5 sm:px-2 rounded-lg whitespace-nowrap text-[11px] sm:text-xs font-medium transition-all duration-150 active:scale-[0.97] cursor-pointer ${
+                className={`min-h-[34px] px-1.5 sm:px-2 rounded-lg whitespace-nowrap text-[11px] sm:text-xs font-medium transition-all duration-150 active:scale-[0.97] cursor-pointer ${
                   active
                     ? 'bg-surface text-primary border border-hairline shadow-card'
                     : 'text-muted hover:text-primary'
@@ -502,7 +498,7 @@ export function LaporanPage() {
           <button
             type="button"
             onClick={() => void refetch()}
-            className="min-h-[44px] shrink-0 px-3 rounded-xl bg-surface border border-hairline text-xs font-medium text-primary cursor-pointer"
+            className="min-h-[38px] shrink-0 px-3 rounded-xl bg-surface border border-hairline text-xs font-medium text-primary cursor-pointer"
           >
             Coba Lagi
           </button>
@@ -510,27 +506,27 @@ export function LaporanPage() {
       )}
 
       {/* Executive Summary Metrics (2x2 on mobile, 1x4 on desktop) */}
-      <section className="space-y-2.5">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-          <div className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-1">
-            <span className="text-xs text-income font-medium">Pemasukan</span>
-            <p className="text-base font-bold text-primary font-mono tabular-nums truncate">
+      <section className="space-y-2">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          <div className="rounded-2xl bg-surface border border-hairline shadow-card p-3 sm:p-4 space-y-0.5 min-w-0">
+            <span className="block text-[11px] sm:text-xs text-income font-medium">Pemasukan</span>
+            <p className="text-sm sm:text-base font-bold text-primary font-mono tabular-nums tracking-tight">
               {formatIDR(summary.cashflow.totalIncome)}
             </p>
           </div>
 
-          <div className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-1">
-            <span className="text-xs text-expense font-medium">Pengeluaran</span>
-            <p className="text-base font-bold text-primary font-mono tabular-nums truncate">
+          <div className="rounded-2xl bg-surface border border-hairline shadow-card p-3 sm:p-4 space-y-0.5 min-w-0">
+            <span className="block text-[11px] sm:text-xs text-expense font-medium">Pengeluaran</span>
+            <p className="text-sm sm:text-base font-bold text-primary font-mono tabular-nums tracking-tight">
               {formatIDR(summary.cashflow.totalExpense)}
             </p>
           </div>
 
-          <div className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-1">
-            <div className="flex items-center justify-between gap-1">
-              <span className="text-xs text-muted font-medium">Arus Kas Bersih</span>
+          <div className="rounded-2xl bg-surface border border-hairline shadow-card p-3 sm:p-4 space-y-0.5 min-w-0">
+            <div className="flex items-center justify-between gap-1 flex-wrap">
+              <span className="text-[11px] sm:text-xs text-muted font-medium">Arus Kas Bersih</span>
               <span
-                className={`text-[10px] font-mono tabular-nums font-semibold px-1.5 py-0.5 rounded-md border ${
+                className={`text-[9px] sm:text-[10px] font-mono tabular-nums font-semibold px-1.5 py-0.5 rounded-md border ${
                   summary.cashflow.savingsRate >= 20
                     ? 'bg-income/12 border-income/30 text-income'
                     : summary.cashflow.savingsRate < 0
@@ -542,7 +538,7 @@ export function LaporanPage() {
               </span>
             </div>
             <p
-              className={`text-base font-bold font-mono tabular-nums truncate ${
+              className={`text-sm sm:text-base font-bold font-mono tabular-nums tracking-tight ${
                 summary.cashflow.netCashflow > 0
                   ? 'text-income'
                   : summary.cashflow.netCashflow < 0
@@ -555,37 +551,45 @@ export function LaporanPage() {
             </p>
           </div>
 
-          <div className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-1">
-            <span className="text-xs text-transfer font-medium">Mutasi Transfer</span>
-            <p className="text-base font-bold text-primary font-mono tabular-nums truncate">
+          <div className="rounded-2xl bg-surface border border-hairline shadow-card p-3 sm:p-4 space-y-0.5 min-w-0">
+            <span className="block text-[11px] sm:text-xs text-transfer font-medium">
+              Mutasi Transfer
+            </span>
+            <p className="text-sm sm:text-base font-bold text-primary font-mono tabular-nums tracking-tight">
               {formatIDR(summary.cashflow.totalTransfer)}
             </p>
           </div>
         </div>
 
-        {/* Operational vs Non-Operational Expense Breakdown Pills */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface border border-hairline text-xs text-muted">
-            <span>Pengeluaran Operasional:</span>
-            <span className="font-mono tabular-nums font-semibold text-primary">
+        {/* Operational vs Non-Operational Expense Side-by-Side 2-Col Grid */}
+        <div className="grid grid-cols-2 gap-2">
+          <div className="rounded-xl bg-surface border border-hairline shadow-card p-2.5 sm:p-3 space-y-0.5 min-w-0">
+            <span className="block text-[10px] sm:text-[11px] text-muted truncate">
+              Pengeluaran Operasional
+            </span>
+            <span className="block text-xs sm:text-sm font-mono tabular-nums font-bold text-primary tracking-tight">
               {formatIDR(summary.cashflow.operationalExpense)}
             </span>
-          </span>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface border border-hairline text-xs text-muted">
-            <span>Non-Operasional:</span>
-            <span className="font-mono tabular-nums font-semibold text-primary">
+          </div>
+          <div className="rounded-xl bg-surface border border-hairline shadow-card p-2.5 sm:p-3 space-y-0.5 min-w-0">
+            <span className="block text-[10px] sm:text-[11px] text-muted truncate">
+              Non-Operasional
+            </span>
+            <span className="block text-xs sm:text-sm font-mono tabular-nums font-bold text-primary tracking-tight">
               {formatIDR(summary.cashflow.nonOperationalExpense)}
             </span>
-          </span>
+          </div>
         </div>
       </section>
 
       {/* Daily Trend Bar Chart (Full Width) */}
-      <section className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-3">
+      <section className="rounded-2xl bg-surface border border-hairline shadow-card p-3 sm:p-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-semibold text-primary">Tren Arus Kas Harian</h2>
-            <p className="text-xs text-muted">Perbandingan pemasukan &amp; pengeluaran harian</p>
+            <h2 className="text-xs sm:text-sm font-semibold text-primary">Tren Arus Kas Harian</h2>
+            <p className="text-[11px] sm:text-xs text-muted">
+              Perbandingan pemasukan &amp; pengeluaran harian
+            </p>
           </div>
           <div className="flex items-center gap-3 text-[11px] text-muted shrink-0">
             <span className="inline-flex items-center gap-1">
@@ -798,25 +802,25 @@ export function LaporanPage() {
       </section>
 
       {/* Bottom 2-Column Breakdown + Ledger */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 lg:gap-6 items-start">
         {/* Per-Account & Wallet Flow Breakdown */}
         {summary.accountBreakdown.length > 0 && (
-          <section className="lg:col-span-5 rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-3">
-            <h2 className="text-sm font-semibold text-primary">
+          <section className="lg:col-span-5 rounded-2xl bg-surface border border-hairline shadow-card p-3 sm:p-4 space-y-2.5">
+            <h2 className="text-xs sm:text-sm font-semibold text-primary">
               Ringkasan per Rekening &amp; Wallet
             </h2>
 
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               {summary.accountBreakdown.map((acc) => {
                 const netTransfer = acc.transferIn - acc.transferOut;
                 return (
                   <div
                     key={acc.accountId}
-                    className="rounded-xl bg-surface-alt border border-hairline p-3.5 space-y-2.5"
+                    className="rounded-xl bg-surface-alt border border-hairline p-2.5 sm:p-3.5 space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span style={{ color: acc.color }}>
+                        <span className="shrink-0" style={{ color: acc.color }}>
                           {acc.isPocket ? (
                             <PiggyBank className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
                           ) : (
@@ -827,35 +831,35 @@ export function LaporanPage() {
                           {acc.accountName}
                         </span>
                         {acc.isPocket && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-pill border border-hairline text-muted">
+                          <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-pill border border-hairline text-muted">
                             Pocket
                           </span>
                         )}
                       </div>
                       <div className="text-right shrink-0">
                         <span className="block text-[10px] text-muted">Saldo Saat Ini</span>
-                        <span className="text-xs font-bold text-primary font-mono tabular-nums">
+                        <span className="text-xs font-bold text-primary font-mono tabular-nums tracking-tight">
                           {formatIDR(acc.currentBalance)}
                         </span>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-hairline text-[11px]">
-                      <div>
+                    <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-hairline text-[10px] sm:text-[11px]">
+                      <div className="min-w-0">
                         <span className="block text-muted">Masuk</span>
-                        <span className="font-mono tabular-nums text-income font-medium">
+                        <span className="block font-mono tabular-nums tracking-tight text-income font-medium truncate">
                           +{formatIDR(acc.incomeIn)}
                         </span>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <span className="block text-muted">Keluar</span>
-                        <span className="font-mono tabular-nums text-expense font-medium">
+                        <span className="block font-mono tabular-nums tracking-tight text-expense font-medium truncate">
                           -{formatIDR(acc.expenseOut)}
                         </span>
                       </div>
-                      <div className="text-right">
+                      <div className="text-right min-w-0">
                         <span className="block text-muted">Transfer Net</span>
-                        <span className="font-mono tabular-nums text-transfer font-medium">
+                        <span className="block font-mono tabular-nums tracking-tight text-transfer font-medium truncate">
                           {netTransfer > 0 ? '+' : ''}
                           {formatIDR(netTransfer)}
                         </span>
@@ -872,10 +876,10 @@ export function LaporanPage() {
         <section
           className={`${
             summary.accountBreakdown.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'
-          } rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-3`}
+          } rounded-2xl bg-surface border border-hairline shadow-card p-3 sm:p-4 space-y-2.5`}
         >
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-primary">
+            <h2 className="text-xs sm:text-sm font-semibold text-primary">
               Daftar Transaksi ({' '}
               <span className="font-mono tabular-nums">{ledgerTransactions.length}</span> )
             </h2>

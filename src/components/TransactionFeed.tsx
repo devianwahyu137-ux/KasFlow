@@ -147,14 +147,14 @@ export function TransactionFeed({
 
   return (
     <>
-      <div className="space-y-4">
+      <div className="space-y-2.5 sm:space-y-4">
         {groupedTransactions.map((group) => (
-          <div key={group.key} className="space-y-2">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted px-1">
+          <div key={group.key} className="space-y-1.5 sm:space-y-2">
+            <h3 className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted px-0.5">
               {group.label}
             </h3>
 
-            <div className="space-y-2">
+            <div className="space-y-1.5 sm:space-y-2">
               {group.items.map((tx) => {
                 const style = TX_STYLE[tx.type];
                 const cat = tx.category_id ? categoryMap[tx.category_id] : undefined;
@@ -171,28 +171,28 @@ export function TransactionFeed({
                     key={tx.id}
                     type="button"
                     onClick={() => openTxDetail(tx)}
-                    className="w-full min-h-[56px] px-3 py-2.5 rounded-xl bg-surface-alt border border-hairline flex items-center justify-between gap-3 text-left hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
+                    className="w-full min-h-[48px] sm:min-h-[54px] px-2.5 sm:px-3 py-2 rounded-xl bg-surface-alt border border-hairline flex items-center justify-between gap-2.5 text-left hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <span
-                        className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${style.iconWrapClass}`}
+                        className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${style.iconWrapClass}`}
                       >
                         {tx.type === 'transfer' ? (
-                          <ArrowLeftRight className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                          <ArrowLeftRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={1.75} aria-hidden="true" />
                         ) : (
                           <CategoryIcon
                             name={cat?.icon ?? (tx.type === 'income' ? 'plus-circle' : 'tag')}
-                            className="w-4 h-4"
+                            className="w-3.5 h-3.5 sm:w-4 sm:h-4"
                           />
                         )}
                       </span>
 
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-primary truncate">{title}</p>
-                        <div className="flex items-center gap-1.5 text-[11px] text-muted min-w-0">
+                        <p className="text-xs sm:text-sm font-medium text-primary truncate">{title}</p>
+                        <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-muted min-w-0">
                           <span className="truncate">{fromAcc?.name ?? 'Rekening'}</span>
                           {!tx.is_operational && (
-                            <span className="shrink-0 px-1.5 rounded bg-pill border border-hairline text-[10px]">
+                            <span className="shrink-0 px-1.5 rounded bg-pill border border-hairline text-[9px] sm:text-[10px]">
                               Non-Op
                             </span>
                           )}
@@ -202,7 +202,7 @@ export function TransactionFeed({
                     </div>
 
                     <span
-                      className={`shrink-0 text-sm font-semibold font-mono tabular-nums ${style.textClass}`}
+                      className={`shrink-0 text-xs sm:text-sm font-semibold font-mono tabular-nums tracking-tight ${style.textClass}`}
                     >
                       {style.prefix}
                       {formatIDR(tx.amount)}

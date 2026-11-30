@@ -71,13 +71,13 @@ export function Layout() {
 
   return (
     <div className="max-w-md md:max-w-3xl lg:max-w-5xl mx-auto min-h-screen bg-app md:border-x border-hairline flex flex-col">
-      <header className="sticky top-0 z-30 bg-app/90 backdrop-blur-md border-b border-hairline px-4 md:px-5 lg:px-6 py-3 flex items-center justify-between gap-2">
+      <header className="sticky top-0 z-30 bg-app/90 backdrop-blur-md border-b border-hairline px-3 sm:px-4 md:px-5 lg:px-6 py-2 flex items-center justify-between gap-2">
         <div className="min-w-0 shrink">
-          <h1 className="text-base md:text-lg font-bold tracking-tight text-primary truncate">
+          <h1 className="text-base sm:text-xl font-bold tracking-tight text-primary truncate">
             {pageTitle}
           </h1>
           {isHome && (
-            <p className="text-xs text-muted truncate">
+            <p className="text-[11px] sm:text-xs text-muted truncate">
               {getGreeting()}, <span className="font-medium text-secondary">{displayName}</span>
             </p>
           )}
@@ -133,7 +133,7 @@ export function Layout() {
             aria-label={
               resolvedTheme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'
             }
-            className="min-h-[44px] min-w-[44px] md:min-h-[40px] md:min-w-[40px] shrink-0 rounded-xl bg-surface border border-hairline shadow-card flex items-center justify-center text-muted hover:text-primary hover:bg-surface-alt transition-all duration-150 active:scale-[0.97] cursor-pointer"
+            className="h-10 w-10 md:h-9 md:w-9 shrink-0 rounded-xl bg-surface border border-hairline shadow-card flex items-center justify-center text-muted hover:text-primary hover:bg-surface-alt transition-all duration-150 active:scale-[0.97] cursor-pointer"
           >
             {resolvedTheme === 'dark' ? (
               <Sun className="w-4 h-4 text-transfer" strokeWidth={1.75} aria-hidden="true" />
@@ -144,7 +144,7 @@ export function Layout() {
         </div>
       </header>
 
-      <main className="flex-1 px-4 md:px-6 pt-4 md:pt-6 pb-32 md:pb-10">
+      <main className="flex-1 px-3 sm:px-4 md:px-6 pt-3 sm:pt-4 md:pt-6 pb-28 md:pb-10">
         <Outlet context={{ openAiCopilot: () => setAiOpen(true) }} />
       </main>
 
@@ -153,22 +153,22 @@ export function Layout() {
         type="button"
         onClick={() => setAiOpen(true)}
         aria-label="Buka Asisten AI"
-        className="md:hidden fixed bottom-20 right-4 z-30 min-h-[44px] px-3.5 rounded-full bg-surface/95 backdrop-blur-md border border-hairline shadow-card text-xs font-semibold text-primary inline-flex items-center gap-1.5 hover:bg-surface-alt transition-all duration-150 active:scale-[0.97] cursor-pointer"
+        className="md:hidden fixed bottom-[74px] right-3 z-30 px-3 py-1.5 rounded-full bg-surface/90 backdrop-blur-md border border-hairline shadow-md text-[11px] font-semibold text-primary inline-flex items-center gap-1.5 hover:bg-surface-alt transition-all duration-150 active:scale-[0.97] cursor-pointer"
       >
-        <Sparkles className="w-3.5 h-3.5 text-income" strokeWidth={2} aria-hidden="true" />
+        <Sparkles className="w-3.5 h-3.5 text-income shrink-0" strokeWidth={2} aria-hidden="true" />
         <span>Asisten AI</span>
       </button>
 
       {/* Mobile Bottom Gradient Fade Scrim */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed bottom-0 inset-x-0 h-24 bg-gradient-to-t from-[var(--bg-app)] via-[var(--bg-app)]/85 to-transparent z-30 md:hidden"
+        className="pointer-events-none fixed bottom-0 inset-x-0 h-20 bg-gradient-to-t from-[var(--bg-app)] via-[var(--bg-app)]/85 to-transparent z-30 md:hidden"
       />
 
       {/* Mobile Floating Bottom Navigation Dock */}
       <nav
         aria-label="Navigasi utama"
-        className="md:hidden fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-[432px] z-40 bg-surface/95 backdrop-blur-md border border-hairline shadow-card rounded-2xl px-2 py-1.5"
+        className="md:hidden fixed bottom-3 left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-[432px] z-40 bg-surface/95 backdrop-blur-md border border-hairline shadow-card rounded-2xl px-1.5 py-1"
       >
         <div className="grid grid-cols-5 items-center gap-1">
           {ALL_NAV_ITEMS.slice(0, 2).map(({ to, label, icon: Icon, end }) => (
@@ -177,7 +177,7 @@ export function Layout() {
               to={to}
               end={end}
               className={({ isActive }) =>
-                `min-h-[44px] flex flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium transition-all duration-150 active:scale-[0.97] ${
+                `min-h-[42px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] font-medium transition-all duration-150 active:scale-[0.97] ${
                   isActive
                     ? 'bg-pill text-primary'
                     : 'text-muted hover:text-primary hover:bg-surface-alt'
@@ -194,7 +194,7 @@ export function Layout() {
               type="button"
               onClick={() => setQuickAddOpen(true)}
               aria-label="Input cepat transaksi"
-              className="min-h-[48px] min-w-[48px] -mt-5 rounded-2xl bg-income text-white dark:text-[#09090B] border border-hairline shadow-card flex items-center justify-center transition-all duration-150 active:scale-[0.97] hover:opacity-90 cursor-pointer"
+              className="h-11 w-11 -mt-4 rounded-2xl bg-income text-white dark:text-[#09090B] border border-hairline shadow-card flex items-center justify-center transition-all duration-150 active:scale-[0.97] hover:opacity-90 cursor-pointer"
             >
               <Plus className="w-5 h-5" strokeWidth={2.25} aria-hidden="true" />
             </button>
@@ -206,7 +206,7 @@ export function Layout() {
               to={to}
               end={end}
               className={({ isActive }) =>
-                `min-h-[44px] flex flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium transition-all duration-150 active:scale-[0.97] ${
+                `min-h-[42px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] font-medium transition-all duration-150 active:scale-[0.97] ${
                   isActive
                     ? 'bg-pill text-primary'
                     : 'text-muted hover:text-primary hover:bg-surface-alt'
