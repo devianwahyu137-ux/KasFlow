@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Home, Moon, PieChart, Plus, Sun, User, Wallet } from 'lucide-react';
+import { Home, Moon, PieChart, Plus, Sparkles, Sun, User, Wallet } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { resolveDisplayName, usePreferences } from '../hooks/usePreferences';
 import { useTheme } from '../hooks/useTheme';
+import { AiCopilotDrawer } from './AiCopilotDrawer';
 import { QuickTransactionModal } from './QuickTransactionModal';
 
 function getGreeting(): string {
@@ -34,10 +35,16 @@ export function Layout() {
   const { resolvedTheme, toggleTheme } = useTheme();
   const { pathname } = useLocation();
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
 
-  // Desktop keyboard shortcut: press 'N' (outside form controls/dialogs) to open QuickTransactionModal.
+  // Desktop/iPad shortcuts: Cmd/Ctrl+K toggles Asisten AI; 'N' opens QuickTransactionModal outside inputs/dialogs.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setAiOpen((prev) => !prev);
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key !== 'n' && e.key !== 'N') return;
       const target = e.target as HTMLElement | null;
@@ -64,8 +71,8 @@ export function Layout() {
 
   return (
     <div className="max-w-md md:max-w-3xl lg:max-w-5xl mx-auto min-h-screen bg-app md:border-x border-hairline flex flex-col">
-      <header className="sticky top-0 z-30 bg-app/90 backdrop-blur-md border-b border-hairline px-4 md:px-6 py-3 flex items-center justify-between gap-3">
-        <div className="min-w-0">
+      <header className="sticky top-0 z-30 bg-app/90 backdrop-blur-md border-b border-hairline px-4 md:px-5 lg:px-6 py-3 flex items-center justify-between gap-2">
+        <div className="min-w-0 shrink">
           <h1 className="text-base md:text-lg font-bold tracking-tight text-primary truncate">
             {pageTitle}
           </h1>
@@ -76,36 +83,48 @@ export function Layout() {
           )}
         </div>
 
-        {/* Desktop Top-Bar Navigation */}
-        <nav aria-label="Navigasi desktop" className="hidden md:flex items-center gap-1">
+        {/* Desktop & iPad Top-Bar Navigation (compact spacing prevents wrapping at 768px-1024px) */}
+        <nav aria-label="Navigasi desktop" className="hidden md:flex items-center gap-0.5 lg:gap-1 shrink-0">
           {ALL_NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}
               end={end}
               className={({ isActive }) =>
-                `min-h-[40px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 transition-all duration-150 active:scale-[0.97] ${
+                `min-h-[40px] px-2.5 lg:px-3 rounded-xl text-xs lg:text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-all duration-150 active:scale-[0.97] ${
                   isActive
                     ? 'bg-pill text-primary border border-hairline'
                     : 'text-muted hover:text-primary hover:bg-surface-alt'
                 }`
               }
             >
-              <Icon className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+              <Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
               <span>{label}</span>
             </NavLink>
           ))}
         </nav>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1 lg:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setAiOpen(true)}
+            title="Buka Asisten AI (Cmd/Ctrl + K)"
+            className="hidden md:inline-flex min-h-[40px] px-2.5 lg:px-3 rounded-xl bg-surface border border-hairline shadow-card text-xs lg:text-sm font-semibold text-primary items-center gap-1.5 whitespace-nowrap hover:bg-surface-alt transition-all duration-150 active:scale-[0.97] cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-income shrink-0" strokeWidth={2} aria-hidden="true" />
+            <span>Asisten AI</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setQuickAddOpen(true)}
             title="Catat Transaksi (Pintasan: N)"
-            className="hidden md:inline-flex min-h-[40px] px-3.5 rounded-xl bg-income text-white dark:text-[#09090B] text-xs font-semibold items-center gap-1.5 shadow-card hover:opacity-90 transition-all duration-150 active:scale-[0.97] cursor-pointer"
+            className="hidden md:inline-flex min-h-[40px] px-2.5 lg:px-3.5 rounded-xl bg-income text-white dark:text-[#09090B] text-xs lg:text-sm font-semibold items-center gap-1.5 shadow-card whitespace-nowrap hover:opacity-90 transition-all duration-150 active:scale-[0.97] cursor-pointer"
           >
-            <Plus className="w-4 h-4" strokeWidth={2.25} aria-hidden="true" />
-            <span>Catat Transaksi</span>
+            <Plus className="w-4 h-4 shrink-0" strokeWidth={2.25} aria-hidden="true" />
+            <span>
+              Catat<span className="hidden lg:inline"> Transaksi</span>
+            </span>
           </button>
 
           <button
@@ -126,8 +145,19 @@ export function Layout() {
       </header>
 
       <main className="flex-1 px-4 md:px-6 pt-4 md:pt-6 pb-32 md:pb-10">
-        <Outlet />
+        <Outlet context={{ openAiCopilot: () => setAiOpen(true) }} />
       </main>
+
+      {/* Mobile Floating Asisten AI Pill above Bottom Dock */}
+      <button
+        type="button"
+        onClick={() => setAiOpen(true)}
+        aria-label="Buka Asisten AI"
+        className="md:hidden fixed bottom-20 right-4 z-30 min-h-[44px] px-3.5 rounded-full bg-surface/95 backdrop-blur-md border border-hairline shadow-card text-xs font-semibold text-primary inline-flex items-center gap-1.5 hover:bg-surface-alt transition-all duration-150 active:scale-[0.97] cursor-pointer"
+      >
+        <Sparkles className="w-3.5 h-3.5 text-income" strokeWidth={2} aria-hidden="true" />
+        <span>Asisten AI</span>
+      </button>
 
       {/* Mobile Bottom Gradient Fade Scrim */}
       <div
@@ -193,6 +223,8 @@ export function Layout() {
       {quickAddOpen && (
         <QuickTransactionModal open={quickAddOpen} onClose={() => setQuickAddOpen(false)} />
       )}
+
+      <AiCopilotDrawer open={aiOpen} onClose={() => setAiOpen(false)} />
     </div>
   );
 }

@@ -593,7 +593,11 @@ export function LaporanPage() {
         ) : (
           <div className="min-w-0 w-full h-[224px]">
             <ResponsiveContainer width="100%" height={224} minWidth={0}>
-              <BarChart data={dailyTrend} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
+              <BarChart
+                data={dailyTrend}
+                barGap={4}
+                margin={{ top: 8, right: 4, left: 0, bottom: 0 }}
+              >
                 <CartesianGrid
                   strokeDasharray="3 3"
                   vertical={false}
@@ -631,15 +635,15 @@ export function LaporanPage() {
                   dataKey="income"
                   name="Pemasukan"
                   fill={chartTheme.income}
-                  radius={[4, 4, 0, 0]}
-                  maxBarSize={22}
+                  radius={[6, 6, 0, 0]}
+                  maxBarSize={28}
                 />
                 <Bar
                   dataKey="expense"
                   name="Pengeluaran"
                   fill={chartTheme.expense}
-                  radius={[4, 4, 0, 0]}
-                  maxBarSize={22}
+                  radius={[6, 6, 0, 0]}
+                  maxBarSize={28}
                 />
               </BarChart>
             </ResponsiveContainer>

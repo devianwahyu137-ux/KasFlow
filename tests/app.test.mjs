@@ -15,6 +15,7 @@ import {
   IDR_EXCEL_FORMAT,
 } from '../src/utils/excelExporter.ts';
 import { exportBankStatementPdf } from '../src/utils/pdfStatementExporter.ts';
+import { validateAiCopilotResponse } from '../src/utils/aiCopilotValidator.ts';
 import {
   buildBankStatementLedger,
   computeDailyCashflowTrend,
@@ -883,11 +884,11 @@ test('cloud preferences sync and filtered PDF statement labeling are wired', asy
   assert.ok(filteredPdf.getNumberOfPages() >= 1);
 });
 
-test('vercel.json SPA rewrite and AkunPage cloud sync polish are configured', () => {
+test('vercel.json SPA rewrite excludes /api and AkunPage cloud sync polish are configured', () => {
   const vercelRaw = fs.readFileSync(new URL('../vercel.json', import.meta.url), 'utf8');
   const vercelCfg = JSON.parse(vercelRaw);
   assert.deepEqual(vercelCfg, {
-    rewrites: [{ source: '/(.*)', destination: '/index.html' }],
+    rewrites: [{ source: '/((?!api/).*)', destination: '/index.html' }],
   });
 
   const akunPage = fs.readFileSync(new URL('../src/pages/AkunPage.tsx', import.meta.url), 'utf8');
@@ -1011,4 +1012,524 @@ test('Smart Pulse prior-week guard, trimmed trend timeline, MoM comparison, and 
     scopeLabel: 'Semua',
   });
   assert.equal(compactPdf.getNumberOfPages(), 1);
+});
+
+test('validateAiCopilotResponse enforces grounding, name fallback, clarification, and safety guardrails', () => {
+  const accounts = [
+    {
+      id: 'acc-seabank',
+      user_id: 'u1',
+      name: 'SeaBank',
+      type: 'bank',
+      parent_account_id: null,
+      pocket_type: 'main',
+      target_amount: 0,
+      balance: 300000,
+      color: '#10B981',
+      icon: 'landmark',
+      is_archived: false,
+      created_at: '2026-11-01T00:00:00Z',
+    },
+    {
+      id: 'acc-jago',
+      user_id: 'u1',
+      name: 'Bank Jago',
+      type: 'bank',
+      parent_account_id: null,
+      pocket_type: 'main',
+      target_amount: 0,
+      balance: 5000000,
+      color: '#F59E0B',
+      icon: 'landmark',
+      is_archived: false,
+      created_at: '2026-11-01T00:00:00Z',
+    },
+    {
+      id: 'acc-cash',
+      user_id: 'u1',
+      name: 'Cash',
+      type: 'cash',
+      parent_account_id: null,
+      pocket_type: 'main',
+      target_amount: 0,
+      balance: 50000,
+      color: '#FAFAFA',
+      icon: 'banknote',
+      is_archived: false,
+      created_at: '2026-11-01T00:00:00Z',
+    },
+  ];
+
+  const categories = [
+    { id: 'cat-makan', user_id: 'u1', name: 'Makan & Minum', type: 'expense', icon: 'utensils', created_at: '2026-11-01T00:00:00Z' },
+    { id: 'cat-kopi', user_id: 'u1', name: 'Kopi & Jajan', type: 'expense', icon: 'coffee', created_at: '2026-11-01T00:00:00Z' },
+    { id: 'cat-lainnya', user_id: 'u1', name: 'Lainnya', type: 'expense', icon: 'tag', created_at: '2026-11-01T00:00:00Z' },
+    { id: 'cat-gaji', user_id: 'u1', name: 'Pemasukan Utama', type: 'income', icon: 'briefcase', created_at: '2026-11-01T00:00:00Z' },
+  ];
+
+  const recentTxs = [
+    {
+      id: 'tx-100',
+      user_id: 'u1',
+      type: 'expense',
+      amount: 20000,
+      account_id: 'acc-seabank',
+      to_account_id: null,
+      category_id: 'cat-kopi',
+      is_operational: true,
+      note: 'Es kopi',
+      source: 'web',
+      external_ref_id: null,
+      transaction_date: '2026-11-30T10:00:00Z',
+      created_at: '2026-11-30T10:00:00Z',
+    },
+  ];
+
+  // 1. Valid single & multi-transaction mapping with safe execution (no guardrails triggered)
+  const multi = validateAiCopilotResponse(
+    {
+      intent: 'create_transactions',
+      reply: 'Dicatat 2 transaksi.',
+      transactions: [
+        {
+          type: 'expense',
+          amount: 22000,
+          account_id: 'acc-seabank',
+          category_id: 'cat-kopi',
+          is_operational: true,
+          note: 'Beli kopi',
+        },
+        {
+          type: 'expense',
+          amount: 5000,
+          account_id: 'acc-cash',
+          category_id: 'cat-lainnya',
+          is_operational: true,
+          note: 'Bayar parkir',
+        },
+      ],
+    },
+    accounts,
+    categories,
+    recentTxs,
+  );
+  assert.equal(multi.intent, 'create_transactions');
+  assert.equal(multi.transactions.length, 2);
+  assert.equal(multi.requiresConfirmation, false);
+  assert.equal(multi.transactions[0].accountName, 'SeaBank');
+  assert.equal(multi.transactions[1].accountName, 'Cash');
+
+  // 2. Account name fallback (case-insensitive exact match)
+  const byName = validateAiCopilotResponse(
+    {
+      intent: 'create_transactions',
+      reply: 'Ok',
+      transactions: [
+        {
+          type: 'expense',
+          amount: 25000,
+          account_id: 'seabank',
+          category_id: 'wrong-type-or-id',
+          is_operational: true,
+          note: 'Makan siang',
+        },
+      ],
+    },
+    accounts,
+    categories,
+    recentTxs,
+  );
+  assert.equal(byName.intent, 'create_transactions');
+  assert.equal(byName.transactions[0].accountId, 'acc-seabank');
+  assert.equal(byName.transactions[0].categoryId, 'cat-lainnya');
+
+  // 3. Invalid fabricated UUID rejection
+  const fakeUuid = validateAiCopilotResponse(
+    {
+      intent: 'create_transactions',
+      reply: 'Ok',
+      transactions: [
+        {
+          type: 'expense',
+          amount: 25000,
+          account_id: '99999999-fake-uuid-0000',
+          is_operational: true,
+          note: 'Halusinasi',
+        },
+      ],
+    },
+    accounts,
+    categories,
+    recentTxs,
+  );
+  assert.equal(fakeUuid.intent, 'unsupported');
+  assert.equal(fakeUuid.transactions.length, 0);
+  assert.ok(fakeUuid.validationError);
+
+  // 4. Missing account triggers clarification fallback with real main accounts
+  const missingAcc = validateAiCopilotResponse(
+    {
+      intent: 'create_transactions',
+      reply: 'Catat',
+      transactions: [
+        {
+          type: 'expense',
+          amount: 30000,
+          account_id: '',
+          is_operational: true,
+          note: 'Sarapan',
+        },
+      ],
+    },
+    accounts,
+    categories,
+    recentTxs,
+  );
+  assert.equal(missingAcc.intent, 'needs_clarification');
+  assert.deepEqual(missingAcc.clarificationOptions, ['SeaBank', 'Bank Jago', 'Cash']);
+
+  // 5. Overdraft guardrail triggers forced confirmation
+  const overdraft = validateAiCopilotResponse(
+    {
+      intent: 'create_transactions',
+      reply: 'Ok',
+      transactions: [
+        {
+          type: 'expense',
+          amount: 100000,
+          account_id: 'acc-cash',
+          category_id: 'cat-makan',
+          is_operational: true,
+          note: 'Belanja besar cash',
+        },
+      ],
+    },
+    accounts,
+    categories,
+    recentTxs,
+  );
+  assert.equal(overdraft.intent, 'create_transactions');
+  assert.equal(overdraft.requiresConfirmation, true);
+  assert.match(overdraft.warningReasons[0], /Saldo Cash/i);
+
+  // 6. High-value (>= Rp 2.500.000) guardrail triggers forced confirmation
+  const highValue = validateAiCopilotResponse(
+    {
+      intent: 'create_transactions',
+      reply: 'Ok',
+      transactions: [
+        {
+          type: 'expense',
+          amount: 2500000,
+          account_id: 'acc-jago',
+          category_id: 'cat-lainnya',
+          is_operational: false,
+          note: 'Beli USDT',
+        },
+      ],
+    },
+    accounts,
+    categories,
+    recentTxs,
+  );
+  assert.equal(highValue.requiresConfirmation, true);
+  assert.match(highValue.warningReasons[0], /Nominal besar/i);
+
+  // 7. Edit target verification rejects nonexistent ID and confirms valid ID
+  const badEdit = validateAiCopilotResponse(
+    {
+      intent: 'edit_transaction',
+      reply: 'Ok',
+      editTargetId: 'non-existent-id',
+      transactions: [
+        {
+          type: 'expense',
+          amount: 35000,
+          account_id: 'acc-seabank',
+          is_operational: true,
+          note: 'Es kopi',
+        },
+      ],
+    },
+    accounts,
+    categories,
+    recentTxs,
+  );
+  assert.equal(badEdit.intent, 'unsupported');
+  assert.ok(badEdit.validationError);
+
+  const apiSrc = fs.readFileSync(new URL('../api/ai-copilot.ts', import.meta.url), 'utf8');
+  assert.match(apiSrc, /gemini-2\.5-flash/);
+  assert.match(apiSrc, /GEMINI_API_KEY/);
+  assert.match(apiSrc, /v1beta/);
+  const drawerSrc = fs.readFileSync(
+    new URL('../src/components/AiCopilotDrawer.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.match(drawerSrc, /Tulis transaksi atau tempel struk\.\.\./);
+  const viteCfg = fs.readFileSync(new URL('../vite.config.ts', import.meta.url), 'utf8');
+  assert.match(viteCfg, /navigateFallbackDenylist/);
+  assert.match(viteCfg, /\/api\/ai-copilot/);
+});
+
+test('validateAiCopilotResponse validates create_account for bank accounts, pockets, and rejects invalid parent', () => {
+  const existingAccounts = [
+    {
+      id: 'acc-jago',
+      user_id: 'u1',
+      name: 'Bank Jago',
+      type: 'bank',
+      parent_account_id: null,
+      pocket_type: 'main',
+      target_amount: 0,
+      balance: 2000000,
+      color: '#F59E0B',
+      icon: 'landmark',
+      is_archived: false,
+      created_at: '2026-11-01T00:00:00Z',
+    },
+  ];
+
+  // 1. Valid main bank creation
+  const bankCreate = validateAiCopilotResponse(
+    {
+      intent: 'create_account',
+      reply: 'Saya siapkan rekening SeaBank dengan saldo awal Rp 100.000.',
+      newAccount: {
+        name: 'SeaBank',
+        account_type: 'bank',
+        initial_balance: 100000,
+        is_pocket: false,
+        parent_account_id: null,
+        target_amount: null,
+        color: '#F97316',
+      },
+    },
+    existingAccounts,
+    [],
+    [],
+  );
+  assert.equal(bankCreate.intent, 'create_account');
+  assert.equal(bankCreate.requiresConfirmation, true);
+  assert.deepEqual(bankCreate.newAccount, {
+    name: 'SeaBank',
+    accountType: 'bank',
+    initialBalance: 100000,
+    isPocket: false,
+    parentAccountId: null,
+    parentAccountName: null,
+    targetAmount: null,
+    color: '#F97316',
+  });
+
+  // 2. Valid sub-pocket creation linked to existing main account
+  const pocketCreate = validateAiCopilotResponse(
+    {
+      intent: 'create_account',
+      reply: 'Siap, pocket Dana Darurat di Bank Jago target Rp 5.000.000.',
+      newAccount: {
+        name: 'Dana Darurat',
+        account_type: 'bank',
+        initial_balance: 0,
+        is_pocket: true,
+        parent_account_id: 'acc-jago',
+        target_amount: 5000000,
+        color: '#10B981',
+      },
+    },
+    existingAccounts,
+    [],
+    [],
+  );
+  assert.equal(pocketCreate.intent, 'create_account');
+  assert.equal(pocketCreate.requiresConfirmation, true);
+  assert.equal(pocketCreate.newAccount?.isPocket, true);
+  assert.equal(pocketCreate.newAccount?.parentAccountId, 'acc-jago');
+  assert.equal(pocketCreate.newAccount?.parentAccountName, 'Bank Jago');
+  assert.equal(pocketCreate.newAccount?.targetAmount, 5000000);
+
+  // 3. Reject pocket with fabricated/invalid parent account UUID
+  const badPocket = validateAiCopilotResponse(
+    {
+      intent: 'create_account',
+      reply: 'Ok',
+      newAccount: {
+        name: 'Dana Halu',
+        account_type: 'bank',
+        initial_balance: 0,
+        is_pocket: true,
+        parent_account_id: 'fake-parent-uuid',
+        target_amount: 1000000,
+        color: '#10B981',
+      },
+    },
+    existingAccounts,
+    [],
+    [],
+  );
+  assert.equal(badPocket.intent, 'unsupported');
+  assert.equal(badPocket.newAccount, undefined);
+  assert.ok(badPocket.validationError);
+
+  const drawerSrc = fs.readFileSync(
+    new URL('../src/components/AiCopilotDrawer.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.match(drawerSrc, /Buat Sekarang/);
+  assert.match(drawerSrc, /Buatkan rekening SeaBank saldo 100rb/);
+  assert.match(drawerSrc, /!m\.isError && m\.action\?\.status !== 'error'/);
+
+  const laporanSrc = fs.readFileSync(
+    new URL('../src/pages/LaporanPage.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.match(laporanSrc, /barGap=\{4\}/);
+  assert.match(laporanSrc, /maxBarSize=\{28\}/);
+});
+
+test('validateAiCopilotResponse supports mixed intent, duplicate guard, batch threshold, and source assertions', () => {
+  const accounts = [
+    {
+      id: 'acc-bca-1',
+      name: 'BCA Utama',
+      account_type: 'bank',
+      balance: 2000000,
+      is_pocket: false,
+      parent_account_id: null,
+      color: '#3B82F6',
+    },
+  ];
+  const categories = [
+    { id: 'cat-makan', name: 'Makan & Minum', type: 'expense' },
+    { id: 'cat-gaji', name: 'Gaji', type: 'income' },
+  ];
+  const recentTxs = [
+    {
+      id: 'tx-prev-1',
+      account_id: 'acc-bca-1',
+      category_id: 'cat-makan',
+      type: 'expense',
+      amount: 55000,
+      note: 'Kopi Kenangan Sudirman',
+      transaction_date: '2026-11-30T10:15:00+07:00',
+    },
+  ];
+
+  // 1. Mixed intent: create account + transaction bound to __NEW_ACCOUNT__
+  const mixed = validateAiCopilotResponse(
+    {
+      intent: 'create_transactions',
+      reply: 'Membuat rekening SeaBank dan mencatat jajan kopi.',
+      newAccount: {
+        name: 'SeaBank',
+        account_type: 'bank',
+        initial_balance: 500000,
+        is_pocket: false,
+        color: '#F59E0B',
+      },
+      transactions: [
+        {
+          type: 'expense',
+          amount: 35000,
+          account_id: '__NEW_ACCOUNT__',
+          category_id: 'cat-makan',
+          note: 'Kopi Fore',
+          transaction_date: '2026-11-30T11:00:00+07:00',
+        },
+      ],
+    },
+    accounts,
+    categories,
+    recentTxs,
+    '2026-11-30T12:00:00+07:00',
+  );
+  assert.equal(mixed.intent, 'create_transactions');
+  assert.equal(mixed.requiresConfirmation, true);
+  assert.equal(mixed.newAccount?.name, 'SeaBank');
+  assert.equal(mixed.transactions.length, 1);
+  assert.equal(mixed.transactions[0].accountId, '__NEW_ACCOUNT__');
+  assert.equal(mixed.transactions[0].accountName, 'SeaBank');
+
+  // 2. Duplicate transaction warning on same day, amount, account, and similar note
+  const duplicate = validateAiCopilotResponse(
+    {
+      intent: 'create_transactions',
+      reply: 'Catat kopi.',
+      transactions: [
+        {
+          type: 'expense',
+          amount: 55000,
+          account_id: 'acc-bca-1',
+          category_id: 'cat-makan',
+          note: 'Kopi Kenangan Sudirman',
+          transaction_date: '2026-11-30T11:30:00+07:00',
+        },
+      ],
+    },
+    accounts,
+    categories,
+    recentTxs,
+    '2026-11-30T12:00:00+07:00',
+  );
+  assert.equal(duplicate.requiresConfirmation, true);
+  assert.ok(duplicate.warningReasons.some((w) => /duplikat/i.test(w)));
+
+  // 3. Batch >= 3 transactions always requires confirmation
+  const batch = validateAiCopilotResponse(
+    {
+      intent: 'create_transactions',
+      reply: 'Catat 3 transaksi struk.',
+      transactions: [
+        {
+          type: 'expense',
+          amount: 20000,
+          account_id: 'acc-bca-1',
+          category_id: 'cat-makan',
+          note: 'Sarapan',
+          transaction_date: '2026-11-30T08:00:00+07:00',
+        },
+        {
+          type: 'expense',
+          amount: 45000,
+          account_id: 'acc-bca-1',
+          category_id: 'cat-makan',
+          note: 'Makan siang',
+          transaction_date: '2026-11-30T12:00:00+07:00',
+        },
+        {
+          type: 'expense',
+          amount: 15000,
+          account_id: 'acc-bca-1',
+          category_id: 'cat-makan',
+          note: 'Parkir',
+          transaction_date: '2026-11-30T12:30:00+07:00',
+        },
+      ],
+    },
+    accounts,
+    categories,
+    recentTxs,
+    '2026-11-30T12:45:00+07:00',
+  );
+  assert.equal(batch.transactions.length, 3);
+  assert.equal(batch.requiresConfirmation, true);
+  assert.ok(batch.warningReasons.some((w) => /3 transaksi/i.test(w)));
+
+  // 4. Verify UI & API hardening markers in source files
+  const drawerSrc = fs.readFileSync(
+    new URL('../src/components/AiCopilotDrawer.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.match(drawerSrc, /1600/);
+  assert.match(drawerSrc, /0\.85/);
+  assert.match(drawerSrc, /Zoom Gambar/);
+  assert.match(drawerSrc, /Sesuaikan Saldo Riil/);
+  assert.match(drawerSrc, /Simpan Semua/);
+
+  const apiSrc = fs.readFileSync(
+    new URL('../api/ai-copilot.ts', import.meta.url),
+    'utf8',
+  );
+  assert.match(apiSrc, /__NEW_ACCOUNT__/);
+  assert.match(apiSrc, /images/);
 });

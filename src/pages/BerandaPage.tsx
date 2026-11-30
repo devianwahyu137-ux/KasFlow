@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowDownLeft,
@@ -54,6 +54,7 @@ const monthYearFormatter = new Intl.DateTimeFormat('id-ID', {
 
 export function BerandaPage() {
   const navigate = useNavigate();
+  const outletContext = useOutletContext<{ openAiCopilot?: () => void } | null>();
   const {
     mainAccounts,
     pockets,
@@ -356,10 +357,12 @@ export function BerandaPage() {
           ) : null}
         </section>
 
-        {/* Smart Pulse Insight Banner */}
-        <section
-          aria-label="Smart Pulse"
-          className={`rounded-2xl border px-4 py-3 flex items-center gap-2.5 shadow-card ${
+        {/* Smart Pulse Insight Banner (1-tap open Asisten AI) */}
+        <button
+          type="button"
+          onClick={() => outletContext?.openAiCopilot?.()}
+          aria-label="Smart Pulse — Buka Asisten AI"
+          className={`w-full text-left rounded-2xl border px-4 py-3 flex items-center justify-between gap-2.5 shadow-card transition-all duration-150 active:scale-[0.99] hover:opacity-95 cursor-pointer ${
             smartPulse.tone === 'positive'
               ? 'bg-income/10 border-income/30 text-income'
               : smartPulse.tone === 'warning'
@@ -367,15 +370,21 @@ export function BerandaPage() {
                 : 'bg-surface border-hairline text-secondary'
           }`}
         >
-          {smartPulse.tone === 'positive' ? (
-            <TrendingDown className="w-4 h-4 shrink-0" aria-hidden="true" />
-          ) : smartPulse.tone === 'warning' ? (
-            <TrendingUp className="w-4 h-4 shrink-0" aria-hidden="true" />
-          ) : (
-            <Sparkles className="w-4 h-4 shrink-0 text-income" aria-hidden="true" />
-          )}
-          <p className="text-xs font-medium leading-snug">{smartPulse.text}</p>
-        </section>
+          <div className="flex items-center gap-2.5 min-w-0">
+            {smartPulse.tone === 'positive' ? (
+              <TrendingDown className="w-4 h-4 shrink-0" aria-hidden="true" />
+            ) : smartPulse.tone === 'warning' ? (
+              <TrendingUp className="w-4 h-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <Sparkles className="w-4 h-4 shrink-0 text-income" aria-hidden="true" />
+            )}
+            <p className="text-xs font-medium leading-snug">{smartPulse.text}</p>
+          </div>
+          <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-income/12 border border-income/30 text-[11px] font-semibold text-income">
+            <Sparkles className="w-3 h-3" aria-hidden="true" />
+            <span>Tanya AI</span>
+          </span>
+        </button>
 
         {/* Safe-to-Spend & Burn-Rate Card */}
         <section className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-3">
