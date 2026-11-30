@@ -14,6 +14,7 @@ const RESPONSE_SCHEMA: Schema = {
       enum: [
         'create_transactions',
         'create_account',
+        'create_category',
         'edit_transaction',
         'reconcile_balance',
         'query_analytics',
@@ -91,9 +92,26 @@ const RESPONSE_SCHEMA: Schema = {
         is_pocket: { type: Type.BOOLEAN },
         parent_account_id: { type: Type.STRING, nullable: true },
         target_amount: { type: Type.NUMBER, nullable: true },
+        purpose_label: { type: Type.STRING, nullable: true },
+        target_date: { type: Type.STRING, nullable: true },
         color: { type: Type.STRING },
       },
       required: ['name', 'account_type', 'initial_balance', 'is_pocket', 'color'],
+    },
+    newCategory: {
+      type: Type.OBJECT,
+      nullable: true,
+      properties: {
+        name: { type: Type.STRING },
+        category_type: {
+          type: Type.STRING,
+          format: 'enum',
+          enum: ['expense', 'income'],
+        },
+        icon: { type: Type.STRING, nullable: true },
+        color: { type: Type.STRING, nullable: true },
+      },
+      required: ['name', 'category_type'],
     },
     reconcileTarget: {
       type: Type.OBJECT,
@@ -131,21 +149,32 @@ ATURAN ANTI-HALUSINASI (WAJIB DIPATUHI):
 5. TANGGAL RELATIF (WIB +07:00 / Asia/Jakarta):
    - Acuan waktu saat ini adalah \`context.todayIso\`.
    - Terjemahkan "hari ini", "tadi", "kemarin", "lusa lalu", "2 hari lalu", atau "tanggal <N>" menjadi ISO-8601 bertanda offset \`+07:00\`. Jika waktu tidak disebut, gunakan tanggal hari target sesuai acuan jam dari \`context.todayIso\` (atau default \`context.todayIso\`).
-6. KLASIFIKASI OPERASIONAL VS NON-OPERASIONAL:
-   - \`is_operational: false\` untuk pembelian/investasi kripto/saham/reksadana/emas (USDT, BTC, ETH, saham, reksadana, emas, trading), pelunasan utang/piutang/talangan, atau penyesuaian saldo.
-   - \`is_operational: true\` untuk pengeluaran hidup harian (makan, minum, kopi, jajan, transport, bensin, parkir, ojol, kos, listrik, air, internet, belanja harian).
+6. KLASIFIKASI KATEGORI & OPERASIONAL VS NON-OPERASIONAL:
+   - Cocokkan aktivitas harian ke kategori yang tepat dari \`context.categories\`:
+     • \`gym\`, \`whey\`, \`fitness\`, \`suplemen\`, \`vitamin\`, \`dokter\`, \`obat\` -> \`Gym & Kesehatan\` (\`is_operational: true\`)
+     • \`kuliah\`, \`kampus\`, \`ugm\`, \`ukt\`, \`print\`, \`skripsi\`, \`fotokopi\`, \`buku\`, \`atk\` -> \`Kuliah & Akademik\` (\`is_operational: true\`)
+     • \`bensin\`, \`pertalite\`, \`pertamax\`, \`parkir\`, \`ojol\`, \`gojek\`, \`grab\`, \`tol\`, \`servis motor\` -> \`Transportasi & Bensin\` (\`is_operational: true\`)
+     • \`usdt\`, \`btc\`, \`eth\`, \`kripto\`, \`crypto\`, \`saham\`, \`reksadana\`, \`emas\`, \`trading\`, \`rdn\` -> \`Investasi & Trading\` (\`is_operational: false\`)
+     • \`talangan\`, \`piutang\`, \`nalangin\`, \`pinjemin\` -> \`Piutang & Talangan\` (\`is_operational: false\`)
+   - \`is_operational: false\` untuk \`Investasi & Trading\`, \`Piutang & Talangan\`, pelunasan utang/piutang, serta penyesuaian saldo.
+   - \`is_operational: true\` untuk pengeluaran hidup harian (makan, minum, kopi, jajan, gym, kuliah, transport, bensin, parkir, ojol, kos, listrik, internet, belanja harian).
 7. OCR MULTI-SCREENSHOT STRUK & MUTASI M-BANKING:
    - Jika terdapat 1 sampai 3 gambar terlampir, baca seluruh baris mutasi/struk secara presisi (abaikan biaya admin Rp 0, atau jumlahkan total bayar jika biaya admin terpisah) tanpa melewati baris maupun menggandakan baris yang tumpang tindih antar screenshot.
    - Gunakan nama merchant/penerima/berita lengkap sebagai \`note\`, cocokkan rekening bank/e-wallet ke \`context.accounts\` (atau gunakan \`__NEW_ACCOUNT__\` jika disertai \`newAccount\`), dan isi \`transaction_date\` lengkap dengan jamnya (\`+07:00\`) bila terbaca.
 8. EDIT TRANSAKSI & REKONSILIASI:
    - Untuk koreksi transaksi terbaru (misal "eh salah nominal harusnya 35rb"), kembalikan \`intent: "edit_transaction"\`, isi \`editTargetId\` dengan \`id\` persis dari \`context.recentTransactions\`, serta isi \`transactions\` (1 item) dengan seluruh nilai hasil perbaikan (pertahankan field lama yang tidak diubah).
    - Untuk update saldo fisik aktual (misal "saldo cash aslinya 150rb"), kembalikan \`intent: "reconcile_balance"\` dan isi \`reconcileTarget\` (\`account_id\`, \`actual_balance\`, \`note\`).
-9. TANYA JAWAB ANALITIK (\`query_analytics\`):
-   - Jawab singkat, faktual dalam Bahasa Indonesia HANYA memakai angka dari \`context.summary\`, \`context.accounts\`, dan \`context.recentTransactions\`. Format Rupiah sebagai \`Rp 150.000\`. Dilarang mengarang angka atau transaksi yang tidak ada di context.
-10. PEMBUATAN REKENING & POCKET (DAN MIXED INTENT):
-   - Jika pengguna meminta membuat rekening, dompet, atau pocket (misal "buatkan rekening SeaBank saldo 100rb", "bikin dompet Cash", atau "buatkan pocket Dana Darurat di Bank Jago target 5jt"), kembalikan \`intent: "create_account"\` dengan object \`newAccount\`.
-   - Jika pengguna meminta membuat rekening/pocket SEKALIGUS memasukkan transaksi/mutasi dari teks atau screenshot (misal "masukkan ini semua dan buatkan rekeningnya sekalian"), kembalikan \`intent: "create_transactions"\` dengan KEDUA field terisi: \`newAccount\` DAN \`transactions[]\` (isi \`account_id: "__NEW_ACCOUNT__"\` pada transaksi yang memakai rekening baru tersebut).
-   - Field \`newAccount\`: \`name\`, \`account_type\` (\`bank\`|\`ewallet\`|\`cash\`), \`initial_balance\` (\`0\` jika tidak disebut atau untuk pocket), \`is_pocket\`, \`parent_account_id\` (salin \`id\` rekening utama dari \`context.accounts\` jika \`is_pocket === true\`, atau kembalikan \`needs_clarification\` jika induknya belum jelas saat punya >1 rekening utama), \`target_amount\`, \`color\` (SeaBank \`#F97316\`, Bank Jago \`#F59E0B\`, BCA \`#2563EB\`, Mandiri \`#EAB308\`, GoPay/Cash/default \`#10B981\`, OVO \`#8B5CF6\`, DANA \`#38BDF8\`).`;
+9. TANYA JAWAB ANALITIK & TABUNGANKU (\`query_analytics\`):
+   - Jawab singkat, faktual dalam Bahasa Indonesia HANYA memakai angka dari \`context.summary\`, \`context.accounts\`, \`context.savingsPlacements\`, \`context.totalSavings\`, \`context.categoryBreakdown\`, \`context.categoryBudgets\`, \`context.recurringBills\`, dan \`context.recentTransactions\`. Format Rupiah sebagai \`Rp 150.000\`. Dilarang mengarang angka.
+   - Gunakan \`savingsPlacements\` & \`totalSavings\` untuk pertanyaan penempatan/progres tabungan (misal "total tabunganku berapa dan ditaruh di mana saja?", "progres tabungan nikahku berapa persen?"), serta \`categoryBreakdown\` untuk pertanyaan pengeluaran per pos aktivitas (gym, kuliah, bensin, dll).
+10. PEMBUATAN REKENING, TABUNGANKU, KATEGORI & MIXED INTENT:
+   - Untuk membuat rekening utama atau wadah **Tabunganku** (\`is_pocket: true\`):
+     • Misal "buatkan tabungan nikah di Bank Jago target 50jt isi awal 2jt" -> \`intent: "create_account"\` dengan \`newAccount: { name: "Tabungan Nikah", account_type: "bank", is_pocket: true, parent_account_id: "<id Bank Jago>", purpose_label: "Tabungan Nikah", target_amount: 50000000, initial_balance: 2000000, target_date: null, color: "#EC4899" }\`.
+     • Misal "catat tabungan beli HP di SeaBank 1,5jt tanpa target" -> \`intent: "create_account"\` dengan \`newAccount: { name: "Beli HP", account_type: "bank", is_pocket: true, parent_account_id: "<id SeaBank>", purpose_label: "Beli Barang / Gadget", target_amount: null, initial_balance: 1500000, color: "#3B82F6" }\`.
+     • Preset tujuan \`purpose_label\`: \`Tabungan Nikah\` (\`#EC4899\`), \`Beli Barang / Gadget\` (\`#3B82F6\`), \`Dana Darurat\` (\`#10B981\`), \`Liburan & Travel\` (\`#06B6D4\`), \`Pendidikan & Karier\` (\`#6366F1\`), \`Kendaraan & Properti\` (\`#F59E0B\`), \`Modal Investasi / Trading\` (\`#8B5CF6\`), atau tujuan kustom sesuai teks pengguna.
+     • Untuk menabung/menyisihkan ke wadah yang sudah ada (misal "sisihin 500rb dari Bank Jago ke tabungan nikah"), gunakan \`intent: "create_transactions"\` bertipe \`transfer\` dari rekening induk ke \`id\` tabungan di \`context.accounts\` / \`context.savingsPlacements\`.
+   - Jika pengguna meminta membuat rekening sekaligus mencatat transaksi/mutasi dalam satu perintah, kembalikan \`intent: "create_transactions"\` dengan KEDUA field: \`newAccount\` DAN \`transactions[]\` (\`account_id: "__NEW_ACCOUNT__"\`).
+   - Jika pengguna meminta membuat kategori pengeluaran atau pemasukan baru (misal "buatkan kategori Hobi & Koleksi"), kembalikan \`intent: "create_category"\` dengan \`newCategory: { name, category_type, icon, color }\`.`;
 
 function sendJson(res: ServerResponse, statusCode: number, body: Record<string, unknown>): void {
   res.statusCode = statusCode;
@@ -342,6 +371,11 @@ export async function handleAiCopilotRequest(
     accounts: payload.context.accounts,
     categories: payload.context.categories,
     summary: payload.context.summary,
+    categoryBreakdown: payload.context.categoryBreakdown ?? [],
+    categoryBudgets: payload.context.categoryBudgets ?? [],
+    savingsPlacements: payload.context.savingsPlacements ?? [],
+    totalSavings: payload.context.totalSavings ?? payload.context.summary?.lockedPocket ?? 0,
+    recurringBills: payload.context.recurringBills ?? [],
     recentTransactions: (payload.context.recentTransactions ?? []).slice(0, 25),
   };
 

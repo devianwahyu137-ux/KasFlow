@@ -185,29 +185,58 @@ export function useAccounts() {
     parentAccountId: string;
     name: string;
     pocketType: Exclude<PocketType, 'main'>;
-    targetAmount: number;
+    targetAmount: number | null;
     color: string;
-  }): Promise<string | null> {
-    if (!user) return 'Sesi pengguna tidak ditemukan.';
+    icon?: string;
+    initialAllocation?: number;
+  }): Promise<{ error: string | null; accountId?: string }> {
+    if (!user) return { error: 'Sesi pengguna tidak ditemukan.' };
     const parent = accountMap[input.parentAccountId];
-    if (!parent) return 'Rekening induk tidak ditemukan.';
+    if (!parent) return { error: 'Rekening induk tidak ditemukan.' };
 
-    const { error: insertError } = await supabase.from('accounts').insert({
-      user_id: user.id,
-      name: input.name.trim(),
-      type: parent.type,
-      parent_account_id: input.parentAccountId,
-      pocket_type: input.pocketType,
-      target_amount: input.targetAmount,
-      balance: 0,
-      color: input.color,
-      icon: 'piggy-bank',
-    });
+    const { data: created, error: insertError } = await supabase
+      .from('accounts')
+      .insert({
+        user_id: user.id,
+        name: input.name.trim(),
+        type: parent.type,
+        parent_account_id: input.parentAccountId,
+        pocket_type: input.pocketType,
+        target_amount: input.targetAmount,
+        balance: 0,
+        color: input.color,
+        icon: input.icon?.trim() || 'piggy-bank',
+      })
+      .select('id')
+      .single();
 
-    if (insertError) return insertError.message;
+    if (insertError || !created?.id) {
+      return { error: insertError?.message ?? 'Gagal membuat tabungan baru.' };
+    }
+
+    const initAlloc = Math.round(Number(input.initialAllocation) || 0);
+    if (initAlloc > 0) {
+      const { error: txErr } = await supabase.rpc('record_transaction', {
+        p_type: 'transfer',
+        p_amount: initAlloc,
+        p_account_id: input.parentAccountId,
+        p_to_account_id: created.id,
+        p_category_id: null,
+        p_is_operational: false,
+        p_note: `Alokasi Awal ${input.name.trim()}`,
+        p_transaction_date: new Date().toISOString(),
+        p_admin_fee: 0,
+        p_pass_through_expense: false,
+      });
+
+      if (txErr) {
+        await supabase.from('accounts').delete().eq('id', created.id).eq('user_id', user.id);
+        return { error: txErr.message };
+      }
+    }
 
     emitDataChanged();
-    return null;
+    return { error: null, accountId: created.id };
   }
 
   async function updatePocket(
@@ -216,8 +245,9 @@ export function useAccounts() {
       parentAccountId: string;
       name: string;
       pocketType: Exclude<PocketType, 'main'>;
-      targetAmount: number;
+      targetAmount: number | null;
       color: string;
+      icon?: string;
     },
   ): Promise<string | null> {
     if (!user) return 'Sesi pengguna tidak ditemukan.';
@@ -233,6 +263,7 @@ export function useAccounts() {
         pocket_type: input.pocketType,
         target_amount: input.targetAmount,
         color: input.color,
+        ...(input.icon?.trim() ? { icon: input.icon.trim() } : {}),
       })
       .eq('id', id)
       .eq('user_id', user.id);

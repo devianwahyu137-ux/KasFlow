@@ -1,6 +1,12 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { formatIDR, getLocalDateKey, getPocketProgress } from '../lib/supabase.ts';
+import {
+  formatIDR,
+  getLocalDateKey,
+  getPocketProgress,
+  resolveSavingsPurposeDefaults,
+  type SavingsPurposeMeta,
+} from '../lib/supabase.ts';
 import type { Account } from '../types/database.ts';
 import type { BankStatementLedger, ReportSummary } from './reportAggregator.ts';
 
@@ -9,6 +15,7 @@ export interface ExportBankStatementPdfParams {
   summary: ReportSummary;
   pockets: Account[];
   allAccounts?: Account[];
+  savingsMeta?: Record<string, SavingsPurposeMeta>;
   ownerName: string;
   periodLabel: string;
   accountLabel: string;
@@ -42,6 +49,7 @@ export async function exportBankStatementPdf(
     summary,
     pockets,
     allAccounts = [],
+    savingsMeta = {},
     ownerName,
     periodLabel,
     accountLabel,
@@ -325,15 +333,23 @@ export async function exportBankStatementPdf(
     const pocketBody = activePockets.map((p) => {
       const bal = Number(p.balance) || 0;
       const target = Number(p.target_amount) || 0;
+      const isGoalMode = target > 0;
       const { percent } = getPocketProgress(bal, target);
       const parentName = p.parent_account_id ? (parentNameMap.get(p.parent_account_id) ?? '-') : '-';
+      const purposeLabel =
+        savingsMeta[p.id]?.purposeLabel?.trim() ||
+        (p.pocket_type === 'routine'
+          ? 'Alokasi Rutin'
+          : resolveSavingsPurposeDefaults(p.name).purposeLabel);
+      const modeLabel = isGoalMode ? 'Berbasis Target' : 'Bebas Target';
       return [
         p.name,
         parentName,
-        p.pocket_type === 'routine' ? 'Rutin' : 'Akumulasi',
+        purposeLabel,
+        modeLabel,
         pdfIDR(bal),
-        target > 0 ? pdfIDR(target) : '-',
-        target > 0 ? `${percent}%` : '-',
+        isGoalMode ? pdfIDR(target) : '-',
+        isGoalMode ? `${percent}%` : '-',
       ];
     });
 
@@ -341,13 +357,13 @@ export async function exportBankStatementPdf(
       startY: cursorY + 2.2,
       margin: { left: marginX, right: marginX, bottom: 15 },
       showHead: 'everyPage',
-      head: [['Nama Pocket', 'Rekening Induk', 'Jenis', 'Terkumpul', 'Target', 'Progres (%)']],
+      head: [['Nama Tabungan', 'Rekening Induk', 'Jenis / Tujuan', 'Mode', 'Terkumpul', 'Target', 'Progres (%)']],
       body: pocketBody,
       styles: {
         font: 'helvetica',
-        fontSize: 6.9,
+        fontSize: 6.7,
         textColor: [15, 23, 42],
-        cellPadding: { top: 1.25, right: 1.6, bottom: 1.25, left: 1.6 },
+        cellPadding: { top: 1.25, right: 1.5, bottom: 1.25, left: 1.5 },
         lineColor: [226, 232, 240],
         lineWidth: 0.2,
       },
@@ -355,16 +371,17 @@ export async function exportBankStatementPdf(
         fillColor: [241, 245, 249],
         textColor: [15, 23, 42],
         fontStyle: 'bold',
-        fontSize: 7,
-        cellPadding: { top: 1.5, right: 1.6, bottom: 1.5, left: 1.6 },
+        fontSize: 6.8,
+        cellPadding: { top: 1.5, right: 1.5, bottom: 1.5, left: 1.5 },
       },
       columnStyles: {
-        0: { cellWidth: 44 },
-        1: { cellWidth: 34 },
-        2: { cellWidth: 22 },
-        3: { cellWidth: 30, halign: 'right' },
-        4: { cellWidth: 30, halign: 'right' },
-        5: { cellWidth: 22, halign: 'right' },
+        0: { cellWidth: 36 },
+        1: { cellWidth: 26 },
+        2: { cellWidth: 30 },
+        3: { cellWidth: 22 },
+        4: { cellWidth: 24, halign: 'right' },
+        5: { cellWidth: 24, halign: 'right' },
+        6: { cellWidth: 20, halign: 'right' },
       },
     });
   }

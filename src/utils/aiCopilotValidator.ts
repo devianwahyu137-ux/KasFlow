@@ -1,20 +1,32 @@
-import { formatIDR, getLocalDateKey } from '../lib/supabase.ts';
+import {
+  formatIDR,
+  getLocalDateKey,
+  isNonOperationalCategoryName,
+  resolveSavingsPurposeDefaults,
+  type SavingsPurposeMeta,
+} from '../lib/supabase.ts';
 import {
   NEW_ACCOUNT_SENTINEL,
   type AiAccountContext,
+  type AiCategoryBreakdownContext,
+  type AiCategoryBudgetContext,
   type AiCategoryContext,
   type AiCopilotContextPayload,
   type AiCopilotIntent,
   type AiRecentTransactionContext,
+  type AiRecurringBillContext,
+  type AiSavingsPlacementContext,
   type AiSummaryContext,
 } from '../types/aiCopilot.ts';
 import type {
   Account,
   AccountType,
   Category,
+  CategoryType,
   Transaction,
   TransactionType,
 } from '../types/database.ts';
+import { computeReportSummary } from './reportAggregator.ts';
 
 export const HIGH_VALUE_THRESHOLD_IDR = 2_500_000;
 export const BATCH_CONFIRM_THRESHOLD = 3;
@@ -22,6 +34,7 @@ export const BATCH_CONFIRM_THRESHOLD = 3;
 const VALID_INTENTS = new Set<AiCopilotIntent>([
   'create_transactions',
   'create_account',
+  'create_category',
   'edit_transaction',
   'reconcile_balance',
   'query_analytics',
@@ -37,6 +50,16 @@ export interface ValidatedAiNewAccount {
   parentAccountId: string | null;
   parentAccountName: string | null;
   targetAmount: number | null;
+  purposeLabel?: string;
+  targetDate?: string | null;
+  icon?: string;
+  color: string;
+}
+
+export interface ValidatedAiNewCategory {
+  name: string;
+  categoryType: CategoryType;
+  icon: string;
   color: string;
 }
 
@@ -69,6 +92,7 @@ export interface ValidatedAiResult {
   clarificationOptions: string[];
   transactions: ValidatedAiTransaction[];
   newAccount?: ValidatedAiNewAccount;
+  newCategory?: ValidatedAiNewCategory;
   editTarget?: Transaction;
   reconcileTarget?: ValidatedAiReconcileTarget;
   requiresConfirmation: boolean;
@@ -332,27 +356,53 @@ function validateNewAccountPayload(
         : 'bank';
 
   const rawColor = typeof rec.color === 'string' ? rec.color.trim() : '';
-  const color = /^#[0-9A-Fa-f]{6}$/.test(rawColor) ? rawColor : '#10B981';
+  const hasExplicitHex = /^#[0-9A-Fa-f]{6}$/.test(rawColor);
+  const rawPurpose = typeof rec.purpose_label === 'string' ? rec.purpose_label.trim() : '';
+  const rawTargetDate = typeof rec.target_date === 'string' ? rec.target_date.trim() : '';
+  const targetDate = /^\d{4}-\d{2}-\d{2}/.test(rawTargetDate) ? rawTargetDate.slice(0, 10) : null;
+  const resolvedPurpose = isPocket
+    ? resolveSavingsPurposeDefaults(rawPurpose || name)
+    : rawPurpose
+      ? resolveSavingsPurposeDefaults(rawPurpose)
+      : null;
+
+  const color = hasExplicitHex ? rawColor : (resolvedPurpose?.color ?? '#10B981');
 
   const warnings: string[] = [
-    `Konfirmasi diperlukan sebelum membuat ${isPocket ? 'pocket' : 'rekening'} baru "${name}".`,
+    `Konfirmasi diperlukan sebelum membuat ${isPocket ? 'tabungan' : 'rekening'} baru "${name}".`,
   ];
+  if (isPocket && parentAccount && initialBalance > (Number(parentAccount.balance) || 0)) {
+    warnings.push(
+      `Peringatan Saldo: Saldo Bebas Pakai ${parentAccount.name} (${normCurrency(Number(parentAccount.balance) || 0)}) tidak mencukupi untuk setor awal ${normCurrency(initialBalance)}.`,
+    );
+  }
   if (activeAccounts.some((a) => a.name.trim().toLowerCase() === name.toLowerCase())) {
     warnings.push(`Sudah ada akun bernama "${name}" di daftar KasFlow Anda.`);
   }
 
+  const baseAccount: ValidatedAiNewAccount = {
+    name,
+    accountType,
+    initialBalance,
+    isPocket,
+    parentAccountId: parentAccount ? parentAccount.id : null,
+    parentAccountName: parentAccount ? parentAccount.name : null,
+    targetAmount,
+    color,
+  };
+
+  if (isPocket || rawPurpose || targetDate) {
+    baseAccount.purposeLabel =
+      rawPurpose || resolvedPurpose?.purposeLabel || 'Tabungan Kustom';
+    baseAccount.icon = resolvedPurpose?.icon ?? 'piggy-bank';
+    if (targetDate) {
+      baseAccount.targetDate = targetDate;
+    }
+  }
+
   return {
     warnings,
-    newAccount: {
-      name,
-      accountType,
-      initialBalance: isPocket ? 0 : initialBalance,
-      isPocket,
-      parentAccountId: parentAccount ? parentAccount.id : null,
-      parentAccountName: parentAccount ? parentAccount.name : null,
-      targetAmount,
-      color,
-    },
+    newAccount: baseAccount,
   };
 }
 
@@ -426,6 +476,61 @@ export function validateAiCopilotResponse(
       transactions: [],
       requiresConfirmation: false,
       warningReasons: [],
+    };
+  }
+
+  // Create Category Validation
+  if (intent === 'create_category') {
+    const rawCat = payload.newCategory as Record<string, unknown> | undefined;
+    const name = rawCat && typeof rawCat.name === 'string' ? rawCat.name.trim() : '';
+    if (!rawCat || !name) {
+      return {
+        intent: 'unsupported',
+        reply: 'Nama kategori baru dari AI tidak lengkap.',
+        clarificationOptions: [],
+        transactions: [],
+        requiresConfirmation: false,
+        warningReasons: [],
+        validationError: 'newCategory.name kosong.',
+      };
+    }
+
+    const catType: CategoryType = rawCat.category_type === 'income' ? 'income' : 'expense';
+    if (
+      categories.some(
+        (c) => c.type === catType && c.name.trim().toLowerCase() === name.toLowerCase(),
+      )
+    ) {
+      return {
+        intent: 'unsupported',
+        reply: `Kategori "${name}" (${catType === 'income' ? 'Pemasukan' : 'Pengeluaran'}) sudah tersedia di daftar Anda.`,
+        clarificationOptions: [],
+        transactions: [],
+        requiresConfirmation: false,
+        warningReasons: [],
+      };
+    }
+
+    const icon =
+      typeof rawCat.icon === 'string' && rawCat.icon.trim() ? rawCat.icon.trim() : 'tag';
+    const rawColor = typeof rawCat.color === 'string' ? rawCat.color.trim() : '';
+    const color = /^#[0-9A-Fa-f]{6}$/.test(rawColor) ? rawColor : '#10B981';
+
+    return {
+      intent: 'create_category',
+      reply,
+      clarificationOptions: [],
+      transactions: [],
+      newCategory: {
+        name,
+        categoryType: catType,
+        icon,
+        color,
+      },
+      requiresConfirmation: true,
+      warningReasons: [
+        `Konfirmasi diperlukan sebelum menambahkan kategori ${catType === 'income' ? 'pemasukan' : 'pengeluaran'} "${name}".`,
+      ],
     };
   }
 
@@ -588,6 +693,15 @@ export function validateAiCopilotResponse(
   }
   if (validatedNewAccount) {
     simBalances.set(NEW_ACCOUNT_SENTINEL, validatedNewAccount.initialBalance);
+    if (validatedNewAccount.isPocket && validatedNewAccount.initialBalance > 0 && validatedNewAccount.parentAccountId) {
+      const parentBal = simBalances.get(validatedNewAccount.parentAccountId);
+      if (parentBal !== undefined) {
+        simBalances.set(
+          validatedNewAccount.parentAccountId,
+          parentBal - validatedNewAccount.initialBalance,
+        );
+      }
+    }
   }
   if (editTarget) {
     const prevFrom = simBalances.get(editTarget.account_id);
@@ -758,7 +872,11 @@ export function validateAiCopilotResponse(
         : resolveCategoryForType(row.category_id, type, categories);
 
     const isOperational =
-      typeof row.is_operational === 'boolean' ? row.is_operational : type !== 'transfer';
+      type === 'expense' && isNonOperationalCategoryName(categoryResolved.name)
+        ? false
+        : typeof row.is_operational === 'boolean'
+          ? row.is_operational
+          : type !== 'transfer';
 
     const note =
       typeof row.note === 'string' && row.note.trim()
@@ -861,6 +979,9 @@ export function buildAiCopilotContext(params: {
   accountMap: Record<string, Account>;
   categoryMap: Record<string, Category>;
   summary: AiSummaryContext;
+  savingsMeta?: Record<string, SavingsPurposeMeta>;
+  categoryBudgets?: Record<string, number>;
+  recurringBills?: Array<{ name: string; amount: number; dueDay: number; accountId: string }>;
   now?: Date;
 }): AiCopilotContextPayload {
   const {
@@ -870,6 +991,9 @@ export function buildAiCopilotContext(params: {
     accountMap,
     categoryMap,
     summary,
+    savingsMeta = {},
+    categoryBudgets = {},
+    recurringBills = [],
     now = new Date(),
   } = params;
 
@@ -908,6 +1032,88 @@ export function buildAiCopilotContext(params: {
     type: c.type,
   }));
 
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0).getTime();
+  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999).getTime();
+  const monthTxs = transactions.filter((tx) => {
+    const ms = new Date(tx.transaction_date).getTime();
+    return ms >= monthStart && ms <= monthEnd;
+  });
+  const monthReport = computeReportSummary(monthTxs, active, categories);
+
+  const breakdownByKey = new Map<string, AiCategoryBreakdownContext>();
+  for (const item of monthReport.expenseByCategory) {
+    breakdownByKey.set(item.categoryId, {
+      categoryId: item.categoryId,
+      categoryName: item.categoryName,
+      expenseAmount: item.amount,
+      incomeAmount: 0,
+      count: item.count,
+      expenseSharePct: item.percentage,
+    });
+  }
+  for (const item of monthReport.incomeByCategory) {
+    const existing = breakdownByKey.get(item.categoryId);
+    if (existing) {
+      existing.incomeAmount += item.amount;
+      existing.count += item.count;
+    } else {
+      breakdownByKey.set(item.categoryId, {
+        categoryId: item.categoryId,
+        categoryName: item.categoryName,
+        expenseAmount: 0,
+        incomeAmount: item.amount,
+        count: item.count,
+        expenseSharePct: 0,
+      });
+    }
+  }
+  const categoryBreakdown = Array.from(breakdownByKey.values());
+
+  const spentMap = new Map(monthReport.expenseByCategory.map((e) => [e.categoryId, e.amount]));
+  const aiCategoryBudgets: AiCategoryBudgetContext[] = Object.entries(categoryBudgets)
+    .filter(([, limit]) => limit > 0)
+    .map(([categoryId, limit]) => {
+      const spent = spentMap.get(categoryId) ?? 0;
+      return {
+        categoryId,
+        categoryName: categoryMap[categoryId]?.name ?? 'Kategori',
+        limit,
+        spent,
+        remaining: Math.max(0, limit - spent),
+        pct: Math.round((spent / limit) * 100),
+      };
+    });
+
+  const savingsPlacements: AiSavingsPlacementContext[] = active
+    .filter((acc) => acc.parent_account_id !== null)
+    .map((acc) => {
+      const target = acc.target_amount !== null && Number(acc.target_amount) > 0 ? Number(acc.target_amount) : null;
+      const meta = savingsMeta[acc.id];
+      const purposeLabel =
+        meta?.purposeLabel?.trim() ||
+        (acc.pocket_type === 'routine'
+          ? 'Alokasi Rutin'
+          : resolveSavingsPurposeDefaults(acc.name).purposeLabel);
+      return {
+        id: acc.id,
+        name: acc.name,
+        purposeLabel,
+        parent_name: acc.parent_account_id ? (accountMap[acc.parent_account_id]?.name ?? null) : null,
+        balance: Number(acc.balance) || 0,
+        target_amount: target,
+        targetDate: meta?.targetDate ?? null,
+        mode: target !== null ? 'berbasis_target' : acc.pocket_type === 'routine' ? 'rutin' : 'bebas_target',
+      };
+    });
+  const totalSavings = savingsPlacements.reduce((sum, p) => sum + p.balance, 0);
+
+  const aiRecurringBills: AiRecurringBillContext[] = recurringBills.map((b) => ({
+    name: b.name,
+    amount: b.amount,
+    dueDay: b.dueDay,
+    accountName: b.accountId ? (accountMap[b.accountId]?.name ?? null) : null,
+  }));
+
   const aiRecent: AiRecentTransactionContext[] = transactions.slice(0, 25).map((tx) => ({
     id: tx.id,
     type: tx.type,
@@ -932,6 +1138,11 @@ export function buildAiCopilotContext(params: {
     accounts: aiAccounts,
     categories: aiCategories,
     summary,
+    categoryBreakdown,
+    categoryBudgets: aiCategoryBudgets,
+    savingsPlacements,
+    totalSavings,
+    recurringBills: aiRecurringBills,
     recentTransactions: aiRecent,
     todayIso,
     timezone: 'Asia/Jakarta',

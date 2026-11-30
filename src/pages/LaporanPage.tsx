@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   FileSpreadsheet,
   FileText,
@@ -108,8 +109,9 @@ function getPresetBounds(preset: Exclude<PeriodPreset, 'custom'>): {
 }
 
 export function LaporanPage() {
+  const [searchParams] = useSearchParams();
   const { user } = useAuth();
-  const { savedDisplayName } = usePreferences();
+  const { savedDisplayName, savingsMeta } = usePreferences();
   const { accounts, mainAccounts, pockets, pocketsByParent, accountMap } = useAccounts();
   const { categories } = useCategories();
   const { transactions, loading, error, refetch, deleteTransaction } = useTransactions();
@@ -121,7 +123,16 @@ export function LaporanPage() {
   const [selectedAccountId, setSelectedAccountId] = useState<string>('all');
   const [includeChildPockets, setIncludeChildPockets] = useState(true);
   const [operationalScope, setOperationalScope] = useState<OperationalScope>('all');
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>(
+    () => searchParams.get('categoryId') || 'all',
+  );
+
+  useEffect(() => {
+    const paramCat = searchParams.get('categoryId');
+    if (paramCat) {
+      setSelectedCategoryId(paramCat);
+    }
+  }, [searchParams]);
   const [searchQuery, setSearchQuery] = useState('');
   const [exportingKind, setExportingKind] = useState<'pdf' | 'excel' | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -249,6 +260,7 @@ export function LaporanPage() {
         transactions: ledgerTransactions,
         allAccounts: accounts,
         allCategories: categories,
+        savingsMeta,
         filterLabel: activePeriodLabel,
         accountFilterLabel: activeAccountLabel,
         scopeLabel: activeScopeLabel,
@@ -281,6 +293,7 @@ export function LaporanPage() {
         summary: ledgerSummary,
         pockets,
         allAccounts: accounts,
+        savingsMeta,
         ownerName: resolveDisplayName(user?.email, savedDisplayName),
         periodLabel: activePeriodLabel,
         accountLabel: activeAccountLabel,

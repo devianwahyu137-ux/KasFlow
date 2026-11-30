@@ -4,13 +4,14 @@ import {
   AlertCircle,
   Archive,
   ArrowDownToLine,
+  ArrowLeftRight,
   ArrowUpRight,
+  CalendarClock,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Loader2,
   Pencil,
-  PiggyBank,
   Plus,
   RotateCcw,
   Scale,
@@ -22,6 +23,7 @@ import {
   ACCOUNT_TYPE_LABELS,
   AccountTypeIcon,
   BANK_PRESETS,
+  CategoryIcon,
   ONBOARDING_BANK_PRESETS,
   type BankPreset,
 } from '../components/CategoryIcon';
@@ -31,11 +33,14 @@ import {
   type QuickTransactionPrefill,
 } from '../components/QuickTransactionModal';
 import { useAccounts, type MainAccountSummary } from '../hooks/useAccounts';
+import { usePreferences } from '../hooks/usePreferences';
 import {
+  computeMonthlySavingsRecommendation,
   formatIDR,
   formatThousandInput,
   getPocketProgress,
   parseIDRInput,
+  resolveSavingsPurposeDefaults,
 } from '../lib/supabase';
 import type { Account, AccountType } from '../types/database';
 
@@ -64,6 +69,7 @@ export function RekeningPage() {
     resetRoutinePocket,
     archivePocket,
   } = useAccounts();
+  const { savingsMeta, saveSavingsMeta } = usePreferences();
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<MainAccountSummary | null>(null);
@@ -82,6 +88,7 @@ export function RekeningPage() {
 
   const [pocketModalOpen, setPocketModalOpen] = useState(false);
   const [pocketParentId, setPocketParentId] = useState<string | undefined>(undefined);
+  const [pocketPresetKey, setPocketPresetKey] = useState<string | null>(null);
   const [editingPocket, setEditingPocket] = useState<Account | null>(null);
 
   const [pocketAction, setPocketAction] = useState<{
@@ -95,13 +102,29 @@ export function RekeningPage() {
   const [txPrefill, setTxPrefill] = useState<QuickTransactionPrefill | null>(null);
   const [archivedOpen, setArchivedOpen] = useState(false);
 
-  // Support 1-tap bank onboarding launched from BerandaPage via router state.
+  // Support 1-tap bank & savings onboarding launched from BerandaPage via router state.
   useEffect(() => {
-    const state = location.state as { presetBank?: BankPreset } | null;
-    if (!state?.presetBank) return;
-    openCreateModal(state.presetBank);
-    navigate('/rekening', { replace: true, state: null });
-  }, [location.state, navigate]);
+    const state = location.state as {
+      presetBank?: BankPreset;
+      openNewSavings?: boolean;
+      presetSavingsKey?: string;
+    } | null;
+    if (!state) return;
+
+    if (state.presetBank) {
+      openCreateModal(state.presetBank);
+      navigate('/rekening', { replace: true, state: null });
+      return;
+    }
+
+    if ((state.openNewSavings || state.presetSavingsKey) && mainAccounts.length > 0) {
+      setEditingPocket(null);
+      setPocketParentId(mainAccounts[0].id);
+      setPocketPresetKey(state.presetSavingsKey ?? null);
+      setPocketModalOpen(true);
+      navigate('/rekening', { replace: true, state: null });
+    }
+  }, [location.state, navigate, mainAccounts]);
 
   useEffect(() => {
     if (!formOpen && !reconcilingAccount && !pocketAction) return;
@@ -143,15 +166,17 @@ export function RekeningPage() {
     setReconcileError(null);
   }
 
-  function openCreatePocket(parentId: string) {
+  function openCreatePocket(parentId: string, presetKey: string | null = null) {
     setEditingPocket(null);
     setPocketParentId(parentId);
+    setPocketPresetKey(presetKey);
     setPocketModalOpen(true);
   }
 
   function openEditPocket(pocket: Account) {
     setEditingPocket(pocket);
     setPocketParentId(pocket.parent_account_id ?? undefined);
+    setPocketPresetKey(null);
     setPocketModalOpen(true);
   }
 
@@ -217,6 +242,10 @@ export function RekeningPage() {
         ? await resetRoutinePocket(pocketAction.pocket.id, returnToParent)
         : await archivePocket(pocketAction.pocket.id);
 
+    if (!err && pocketAction.mode === 'archive') {
+      void saveSavingsMeta(pocketAction.pocket.id, null);
+    }
+
     setRunningPocketAction(false);
     if (err) {
       setPocketActionError(err);
@@ -243,14 +272,24 @@ export function RekeningPage() {
               </p>
             </div>
             {mainAccounts.length > 0 && (
-              <button
-                type="button"
-                onClick={() => openCreateModal()}
-                className="min-h-[44px] px-3.5 rounded-xl bg-primary text-app text-xs font-semibold inline-flex items-center gap-1.5 transition-all duration-150 active:scale-[0.97] hover:opacity-90 shrink-0 cursor-pointer"
-              >
-                <Plus className="w-4 h-4" strokeWidth={2.25} aria-hidden="true" />
-                <span>Tambah</span>
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openCreatePocket(mainAccounts[0].id)}
+                  className="min-h-[44px] px-3 rounded-xl bg-income/12 border border-income/30 text-income text-xs font-semibold inline-flex items-center gap-1 transition-all duration-150 active:scale-[0.97] hover:bg-income/20 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" strokeWidth={2.25} aria-hidden="true" />
+                  <span>Tabungan</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openCreateModal()}
+                  className="min-h-[44px] px-3 rounded-xl bg-primary text-app text-xs font-semibold inline-flex items-center gap-1 transition-all duration-150 active:scale-[0.97] hover:opacity-90 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" strokeWidth={2.25} aria-hidden="true" />
+                  <span>Rekening</span>
+                </button>
+              </div>
             )}
           </div>
 
@@ -452,19 +491,35 @@ export function RekeningPage() {
                         className="min-h-[44px] px-2 rounded-xl bg-surface-alt border border-hairline text-xs font-medium text-income inline-flex items-center justify-center gap-1 hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Pocket</span>
+                        <span>Tabungan</span>
                       </button>
                     </div>
                   </article>
 
-                  {/* Nested Pocket Cards */}
+                  {/* Nested Tabunganku / Pocket Cards */}
                   {childPockets.length > 0 && (
                     <div className="ml-3 space-y-2.5">
                       {childPockets.map((pocket) => {
-                        const pocketColor = pocket.color ?? '#10B981';
-                        const targetAmount = pocket.target_amount ?? 0;
+                        const meta = savingsMeta[pocket.id];
+                        const defaults = resolveSavingsPurposeDefaults(
+                          meta?.purposeLabel || pocket.name,
+                        );
+                        const pocketColor = pocket.color ?? defaults.color;
+                        const iconName = meta?.icon || pocket.icon || defaults.icon || 'piggy-bank';
+                        const purposeLabel =
+                          meta?.purposeLabel ||
+                          (pocket.pocket_type === 'routine' ? 'Alokasi Rutin' : defaults.purposeLabel);
+                        const targetAmount = Number(pocket.target_amount) || 0;
                         const { percent, remaining } = getPocketProgress(pocket.balance, targetAmount);
                         const isRoutine = pocket.pocket_type === 'routine';
+                        const monthlyRec =
+                          targetAmount > 0 && meta?.targetDate
+                            ? computeMonthlySavingsRecommendation(
+                                pocket.balance,
+                                targetAmount,
+                                meta.targetDate,
+                              )
+                            : null;
 
                         return (
                           <div
@@ -474,35 +529,80 @@ export function RekeningPage() {
                           >
                             <div className="rounded-2xl bg-surface border border-hairline shadow-card p-3.5 space-y-3">
                               <div className="flex items-start justify-between gap-2">
-                                <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="flex items-start gap-2.5 min-w-0">
                                   <div
-                                    className="w-8 h-8 rounded-lg bg-surface-alt border border-hairline flex items-center justify-center shrink-0"
-                                    style={{ color: pocketColor }}
+                                    className="w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 mt-0.5"
+                                    style={{
+                                      color: pocketColor,
+                                      borderColor: `${pocketColor}40`,
+                                      backgroundColor: `${pocketColor}14`,
+                                    }}
                                   >
-                                    <PiggyBank className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                                    <CategoryIcon name={iconName} className="w-4 h-4" />
                                   </div>
-                                  <div className="min-w-0">
-                                    <h3 className="text-xs font-semibold text-primary truncate">
+                                  <div className="min-w-0 space-y-1">
+                                    <h3 className="text-xs sm:text-sm font-semibold text-primary truncate">
                                       {pocket.name}
                                     </h3>
-                                    <span className="inline-block mt-0.5 text-[10px] font-medium px-1.5 py-0.5 rounded bg-surface-alt border border-hairline text-muted">
-                                      {isRoutine ? 'Target Rutin' : 'Target Akumulasi'}
-                                    </span>
+                                    <div className="flex flex-wrap items-center gap-1">
+                                      <span
+                                        className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md border"
+                                        style={{
+                                          color: pocketColor,
+                                          borderColor: `${pocketColor}35`,
+                                          backgroundColor: `${pocketColor}12`,
+                                        }}
+                                      >
+                                        {purposeLabel}
+                                      </span>
+                                      <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-surface-alt border border-hairline text-muted">
+                                        {targetAmount > 0
+                                          ? 'Berbasis Target'
+                                          : isRoutine
+                                            ? 'Target Rutin'
+                                            : 'Bebas Target'}
+                                      </span>
+                                    </div>
                                   </div>
                                 </div>
 
-                                <button
-                                  type="button"
-                                  onClick={() => openEditPocket(pocket)}
-                                  aria-label={`Edit ${pocket.name}`}
-                                  className="min-h-[44px] min-w-[44px] -mr-2 -mt-2 rounded-xl flex items-center justify-center text-muted hover:text-primary hover:bg-surface-alt transition-all duration-150 active:scale-[0.97] cursor-pointer"
-                                >
-                                  <Pencil className="w-3.5 h-3.5" />
-                                </button>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditPocket(pocket)}
+                                    aria-label={`Edit ${pocket.name}`}
+                                    className="min-h-[36px] px-2.5 rounded-lg bg-surface-alt border border-hairline text-[11px] font-medium text-primary inline-flex items-center gap-1 hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
+                                  >
+                                    <Pencil className="w-3 h-3 text-muted" aria-hidden="true" />
+                                    <span>Edit</span>
+                                  </button>
+
+                                  {isRoutine ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => openPocketConfirm('reset', pocket)}
+                                      aria-label={`Reset ${pocket.name}`}
+                                      title="Reset Pocket Rutin"
+                                      className="min-h-[36px] min-w-[36px] rounded-lg bg-surface-alt border border-hairline text-transfer flex items-center justify-center hover:bg-pill transition-all cursor-pointer"
+                                    >
+                                      <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => openPocketConfirm('archive', pocket)}
+                                      aria-label={`Arsipkan ${pocket.name}`}
+                                      title="Arsipkan Tabungan"
+                                      className="min-h-[36px] min-w-[36px] rounded-lg bg-surface-alt border border-hairline text-muted hover:text-primary flex items-center justify-center hover:bg-pill transition-all cursor-pointer"
+                                    >
+                                      <Archive className="w-3.5 h-3.5" aria-hidden="true" />
+                                    </button>
+                                  )}
+                                </div>
                               </div>
 
                               <div className="space-y-1.5">
-                                <div className="flex items-baseline justify-between gap-2">
+                                <div className="flex items-baseline justify-between gap-2 flex-wrap">
                                   <span className="text-sm font-bold text-primary font-mono tabular-nums">
                                     {formatIDR(pocket.balance)}
                                   </span>
@@ -521,12 +621,29 @@ export function RekeningPage() {
                                         style={{ width: `${percent}%`, backgroundColor: pocketColor }}
                                       />
                                     </div>
-                                    <p className="text-[11px] text-muted font-mono tabular-nums">
-                                      {remaining > 0
-                                        ? `Kurang ${formatIDR(remaining)}`
-                                        : 'Target tercapai'}
-                                    </p>
+                                    <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] text-muted font-mono tabular-nums">
+                                      <span>
+                                        {remaining > 0
+                                          ? `Kurang ${formatIDR(remaining)}`
+                                          : 'Target tercapai'}
+                                      </span>
+                                      {meta?.targetDate && (
+                                        <span className="inline-flex items-center gap-1 text-[10px]">
+                                          <CalendarClock className="w-3 h-3" aria-hidden="true" />
+                                          {meta.targetDate}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {monthlyRec && monthlyRec.remainingAmount > 0 && (
+                                      <p className="text-[10px] text-income font-medium font-mono tabular-nums">
+                                        Rekomendasi: {formatIDR(monthlyRec.monthlyAmount)}/bln ({monthlyRec.monthsRemaining} bln lagi)
+                                      </p>
+                                    )}
                                   </>
+                                )}
+
+                                {meta?.note && (
+                                  <p className="text-[11px] text-muted truncate">{meta.note}</p>
                                 )}
                               </div>
 
@@ -538,12 +655,31 @@ export function RekeningPage() {
                                       type: 'transfer',
                                       accountId: acc.id,
                                       toAccountId: pocket.id,
+                                      note: `Setor ke ${pocket.name}`,
+                                      isOperational: false,
                                     })
                                   }
-                                  className="min-h-[44px] px-2 rounded-xl bg-surface-alt border border-hairline text-[11px] font-medium text-income inline-flex items-center justify-center gap-1 hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
+                                  className="min-h-[42px] px-2 rounded-xl bg-income/10 border border-income/30 text-[11px] font-semibold text-income inline-flex items-center justify-center gap-1 hover:bg-income/20 transition-all duration-150 active:scale-[0.97] cursor-pointer"
                                 >
                                   <ArrowDownToLine className="w-3.5 h-3.5" aria-hidden="true" />
-                                  <span>Isi Dana</span>
+                                  <span>+ Setor</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setTxPrefill({
+                                      type: 'transfer',
+                                      accountId: pocket.id,
+                                      toAccountId: acc.id,
+                                      note: `Tarik dari ${pocket.name}`,
+                                      isOperational: false,
+                                    })
+                                  }
+                                  className="min-h-[42px] px-2 rounded-xl bg-surface-alt border border-hairline text-[11px] font-semibold text-transfer inline-flex items-center justify-center gap-1 hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
+                                >
+                                  <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
+                                  <span>Tarik</span>
                                 </button>
 
                                 <button
@@ -554,31 +690,11 @@ export function RekeningPage() {
                                       accountId: pocket.id,
                                     })
                                   }
-                                  className="min-h-[44px] px-2 rounded-xl bg-surface-alt border border-hairline text-[11px] font-medium text-expense inline-flex items-center justify-center gap-1 hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
+                                  className="min-h-[42px] px-2 rounded-xl bg-surface-alt border border-hairline text-[11px] font-medium text-expense inline-flex items-center justify-center gap-1 hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
                                 >
                                   <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
                                   <span>Pakai</span>
                                 </button>
-
-                                {isRoutine ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => openPocketConfirm('reset', pocket)}
-                                    className="min-h-[44px] px-2 rounded-xl bg-surface-alt border border-hairline text-[11px] font-medium text-transfer inline-flex items-center justify-center gap-1 hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
-                                  >
-                                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                                    <span>Reset</span>
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => openPocketConfirm('archive', pocket)}
-                                    className="min-h-[44px] px-2 rounded-xl bg-surface-alt border border-hairline text-[11px] font-medium text-muted inline-flex items-center justify-center gap-1 hover:text-primary hover:bg-pill transition-all duration-150 active:scale-[0.97] cursor-pointer"
-                                  >
-                                    <Archive className="w-3.5 h-3.5" aria-hidden="true" />
-                                    <span>Arsipkan</span>
-                                  </button>
-                                )}
                               </div>
                             </div>
                           </div>
@@ -1052,12 +1168,18 @@ export function RekeningPage() {
 
       <PocketModal
         open={pocketModalOpen}
-        onClose={() => setPocketModalOpen(false)}
+        onClose={() => {
+          setPocketModalOpen(false);
+          setPocketPresetKey(null);
+        }}
         mainAccounts={mainAccounts}
         initialParentId={pocketParentId}
+        initialPresetKey={pocketPresetKey}
         editingPocket={editingPocket}
+        editingMeta={editingPocket ? (savingsMeta[editingPocket.id] ?? null) : null}
         onCreatePocket={createPocket}
         onUpdatePocket={updatePocket}
+        onSaveSavingsMeta={saveSavingsMeta}
       />
 
       {txPrefill && (

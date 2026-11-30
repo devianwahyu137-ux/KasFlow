@@ -12,6 +12,7 @@ import {
   Lock,
   Pencil,
   PiggyBank,
+  Plus,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -34,16 +35,20 @@ import { useCategories } from '../hooks/useCategories';
 import { usePreferences, type ReceivableItem } from '../hooks/usePreferences';
 import { useTransactions } from '../hooks/useTransactions';
 import {
+  SAVINGS_PURPOSE_PRESETS,
   emitDataChanged,
   formatIDR,
   formatThousandInput,
+  getCategoryColor,
   getPocketProgress,
   parseIDRInput,
+  resolveSavingsPurposeDefaults,
   supabase,
 } from '../lib/supabase';
 import type { Category, TransactionType } from '../types/database';
 import {
   computeMonthlyCashflowComparison,
+  computeReportSummary,
   computeSmartPulse,
 } from '../utils/reportAggregator';
 
@@ -82,6 +87,7 @@ export function BerandaPage() {
     categoryBudgets,
     recurringBills,
     receivables,
+    savingsMeta,
     saveMonthlyBudget,
     settleReceivable,
   } = usePreferences();
@@ -92,7 +98,7 @@ export function BerandaPage() {
   const [settleAccountId, setSettleAccountId] = useState('');
   const [settlingBusy, setSettlingBusy] = useState(false);
   const [settleError, setSettleError] = useState<string | null>(null);
-  const [billPayPrefill, setBillPayPrefill] = useState<QuickTransactionPrefill | null>(null);
+  const [quickTxPrefill, setQuickTxPrefill] = useState<QuickTransactionPrefill | null>(null);
   const [feedTypeFilter, setFeedTypeFilter] = useState<'all' | TransactionType>('all');
 
   useEffect(() => {
@@ -167,6 +173,11 @@ export function BerandaPage() {
       return ms >= startMs && ms <= endMs;
     });
   }, [transactions]);
+
+  const topExpenseCategories = useMemo(
+    () => computeReportSummary(currentMonthExpenses, [], categories).expenseByCategory.slice(0, 4),
+    [currentMonthExpenses, categories],
+  );
 
   const activeCategoryCaps = useMemo(() => {
     const entries = Object.entries(categoryBudgets).filter(([, limit]) => limit > 0);
@@ -543,7 +554,7 @@ export function BerandaPage() {
                     <button
                       type="button"
                       onClick={() =>
-                        setBillPayPrefill({
+                        setQuickTxPrefill({
                           type: 'expense',
                           amount: bill.amount,
                           accountId: bill.accountId || mainAccounts[0]?.id,
@@ -609,79 +620,21 @@ export function BerandaPage() {
           </section>
         )}
 
-        {/* Active Pockets Mini-Strip */}
-        {pockets.length > 0 && (
-          <section className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted">Progres Pocket Aktif</span>
-              <Link to="/rekening" className="text-[11px] font-medium text-income hover:underline">
-                Lihat Semua
-              </Link>
-            </div>
-
-            <div className="flex items-center gap-2.5 overflow-x-auto pb-1 pr-2">
-              {pockets.map((pocket) => {
-                const target = pocket.target_amount ?? 0;
-                const { percent } = getPocketProgress(pocket.balance, target);
-                const pocketColor = pocket.color ?? '#10B981';
-
-                return (
-                  <Link
-                    key={pocket.id}
-                    to="/rekening"
-                    className="min-h-[44px] shrink-0 min-w-[168px] rounded-xl bg-surface-alt border border-hairline p-3 space-y-2 hover:bg-pill transition-all duration-150 active:scale-[0.97]"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-primary truncate max-w-[115px]">
-                        <PiggyBank
-                          className="w-3.5 h-3.5 shrink-0"
-                          style={{ color: pocketColor }}
-                          aria-hidden="true"
-                        />
-                        <span className="truncate">{pocket.name}</span>
-                      </span>
-                      {target > 0 && (
-                        <span className="text-[10px] font-mono tabular-nums text-muted">
-                          {percent}%
-                        </span>
-                      )}
-                    </div>
-
-                    {target > 0 && (
-                      <div className="h-1 w-full rounded-full bg-pill overflow-hidden">
-                        <div
-                          className="h-full rounded-full"
-                          style={{ width: `${percent}%`, backgroundColor: pocketColor }}
-                        />
-                      </div>
-                    )}
-
-                    <p className="text-[11px] font-mono tabular-nums text-muted truncate">
-                      {formatIDR(pocket.balance)}
-                      {target > 0 ? ` / ${formatIDR(target)}` : ''}
-                    </p>
-                  </Link>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        {/* Monthly Cashflow Pill Strip */}
+        {/* Monthly Cashflow Card (Unclipped Tabular Figures + Op / Non-Op Breakdown) */}
         <section className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="text-xs font-medium text-muted">Arus Kas Bulan Ini</h2>
             <span className="text-[11px] font-medium text-muted capitalize">
               {currentMonthLabel}
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-2.5">
             <div className="rounded-xl bg-surface-alt border border-hairline p-3 space-y-1">
-              <div className="flex items-center justify-between gap-1">
+              <div className="flex items-center justify-between gap-1.5">
                 <div className="flex items-center gap-1.5 text-xs text-income min-w-0">
                   <ArrowDownLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span className="truncate">Pemasukan</span>
+                  <span>Pemasukan</span>
                 </div>
                 {monthlyComparison.incomeMomPct !== null && (
                   <span
@@ -696,16 +649,16 @@ export function BerandaPage() {
                   </span>
                 )}
               </div>
-              <p className="text-sm font-bold text-primary font-mono tabular-nums truncate">
+              <p className="text-base xl:text-lg font-bold text-primary font-mono tabular-nums">
                 {formatIDR(monthlyIncome)}
               </p>
             </div>
 
-            <div className="rounded-xl bg-surface-alt border border-hairline p-3 space-y-1">
-              <div className="flex items-center justify-between gap-1">
+            <div className="rounded-xl bg-surface-alt border border-hairline p-3 space-y-2">
+              <div className="flex items-center justify-between gap-1.5">
                 <div className="flex items-center gap-1.5 text-xs text-expense min-w-0">
                   <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span className="truncate">Pengeluaran</span>
+                  <span>Pengeluaran</span>
                 </div>
                 {monthlyComparison.expenseMomPct !== null && (
                   <span
@@ -720,14 +673,259 @@ export function BerandaPage() {
                   </span>
                 )}
               </div>
-              <p className="text-sm font-bold text-primary font-mono tabular-nums truncate">
+              <p className="text-base xl:text-lg font-bold text-primary font-mono tabular-nums">
                 {formatIDR(monthlyExpense)}
               </p>
-              <p className="text-[11px] text-muted font-mono tabular-nums truncate">
-                Operasional: {formatIDR(monthlyOperationalExpense)}
-              </p>
+              <div className="pt-1.5 border-t border-hairline space-y-1 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted">Operasional</span>
+                  <span className="font-mono tabular-nums font-medium text-secondary">
+                    {formatIDR(monthlyOperationalExpense)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted">Non-Op</span>
+                  <span className="font-mono tabular-nums font-medium text-secondary">
+                    {formatIDR(Math.max(0, monthlyExpense - monthlyOperationalExpense))}
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
+        </section>
+
+        {/* Highlight Card 1: Tabunganku & Penempatan */}
+        <section className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-xs font-semibold text-primary">Tabunganku &amp; Penempatan</h2>
+              <p className="text-[11px] text-muted">
+                Total Tabunganku:{' '}
+                <span className="font-mono tabular-nums font-semibold text-primary">
+                  {formatIDR(totalAllocatedBalance)}
+                </span>
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {mainAccounts.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => navigate('/rekening', { state: { openNewSavings: true } })}
+                  className="min-h-[34px] px-2.5 rounded-lg bg-income/12 border border-income/30 text-[11px] font-semibold text-income inline-flex items-center gap-1 hover:bg-income/20 transition-all cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" aria-hidden="true" />
+                  <span>Buat</span>
+                </button>
+              )}
+              <Link
+                to="/rekening"
+                className="min-h-[34px] px-2 inline-flex items-center text-[11px] font-medium text-muted hover:text-primary"
+              >
+                Kelola
+              </Link>
+            </div>
+          </div>
+
+          {pockets.length > 0 ? (
+            <div className="space-y-2">
+              {pockets.map((pocket) => {
+                const meta = savingsMeta[pocket.id];
+                const defaults = resolveSavingsPurposeDefaults(meta?.purposeLabel || pocket.name);
+                const pocketColor = pocket.color ?? defaults.color;
+                const iconName = meta?.icon || pocket.icon || defaults.icon || 'piggy-bank';
+                const purposeLabel =
+                  meta?.purposeLabel ||
+                  (pocket.pocket_type === 'routine' ? 'Alokasi Rutin' : defaults.purposeLabel);
+                const parentName = pocket.parent_account_id
+                  ? accountMap[pocket.parent_account_id]?.name
+                  : undefined;
+                const target = Number(pocket.target_amount) || 0;
+                const { percent } = getPocketProgress(pocket.balance, target);
+
+                return (
+                  <div
+                    key={pocket.id}
+                    className="rounded-xl bg-surface-alt border border-hairline p-3 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-8 h-8 rounded-lg border flex items-center justify-center shrink-0"
+                          style={{
+                            color: pocketColor,
+                            borderColor: `${pocketColor}40`,
+                            backgroundColor: `${pocketColor}14`,
+                          }}
+                        >
+                          <CategoryIcon name={iconName} className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="text-xs font-semibold text-primary truncate">
+                              {pocket.name}
+                            </p>
+                            <span
+                              className="text-[9px] font-semibold px-1.5 py-0.5 rounded border"
+                              style={{
+                                color: pocketColor,
+                                borderColor: `${pocketColor}35`,
+                                backgroundColor: `${pocketColor}12`,
+                              }}
+                            >
+                              {purposeLabel}
+                            </span>
+                          </div>
+                          {parentName && (
+                            <p className="text-[10px] text-muted truncate">
+                              Disimpan di {parentName}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setQuickTxPrefill({
+                            type: 'transfer',
+                            accountId: pocket.parent_account_id ?? undefined,
+                            toAccountId: pocket.id,
+                            note: `Setor ke ${pocket.name}`,
+                            isOperational: false,
+                          })
+                        }
+                        className="min-h-[34px] shrink-0 px-2.5 rounded-lg bg-income/12 border border-income/30 text-[11px] font-semibold text-income hover:bg-income/20 transition-all active:scale-[0.97] cursor-pointer"
+                      >
+                        + Setor
+                      </button>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
+                      <span className="font-semibold text-primary">{formatIDR(pocket.balance)}</span>
+                      {target > 0 ? (
+                        <span className="text-muted">
+                          Target {formatIDR(target)} ({percent}%)
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-sans text-muted">Bebas Target</span>
+                      )}
+                    </div>
+
+                    {target > 0 && (
+                      <div className="h-1.5 w-full rounded-full bg-pill overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{ width: `${percent}%`, backgroundColor: pocketColor }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rounded-xl bg-surface-alt border border-dashed border-hairline p-3.5 space-y-2.5">
+              <div className="flex items-center gap-2">
+                <PiggyBank className="w-4 h-4 text-income shrink-0" aria-hidden="true" />
+                <p className="text-xs font-semibold text-primary">Mulai Pisahkan Tabunganku</p>
+              </div>
+              <p className="text-[11px] text-muted leading-snug">
+                Buat wadah tabungan terpisah di bank atau e-wallet Anda tanpa tercampur uang jajan.
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {SAVINGS_PURPOSE_PRESETS.filter((p) =>
+                  ['darurat', 'nikah', 'barang'].includes(p.key),
+                ).map((preset) => (
+                  <button
+                    key={preset.key}
+                    type="button"
+                    onClick={() =>
+                      navigate(mainAccounts.length > 0 ? '/rekening' : '/rekening', {
+                        state:
+                          mainAccounts.length > 0
+                            ? { presetSavingsKey: preset.key }
+                            : undefined,
+                      })
+                    }
+                    className="min-h-[36px] px-2.5 rounded-lg bg-surface border border-hairline text-[11px] font-medium text-primary inline-flex items-center gap-1.5 hover:bg-pill transition-all cursor-pointer"
+                  >
+                    <span style={{ color: preset.color }}>
+                      <CategoryIcon name={preset.icon} className="w-3.5 h-3.5" />
+                    </span>
+                    <span>{preset.shortLabel}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Highlight Card 2: Pos Pengeluaran & Aktivitas Utama */}
+        <section className="rounded-2xl bg-surface border border-hairline shadow-card p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs font-semibold text-primary">
+              Pos Pengeluaran &amp; Aktivitas Utama
+            </h2>
+            <Link to="/laporan" className="text-[11px] font-medium text-income hover:underline">
+              Lihat Laporan
+            </Link>
+          </div>
+
+          {topExpenseCategories.length === 0 ? (
+            <p className="text-xs text-muted py-1">
+              Belum ada pengeluaran tercatat pada bulan ini.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {topExpenseCategories.map((item) => {
+                const catColor = getCategoryColor(item.categoryName);
+                return (
+                  <button
+                    key={item.categoryId}
+                    type="button"
+                    onClick={() =>
+                      navigate(`/laporan?categoryId=${encodeURIComponent(item.categoryId)}`)
+                    }
+                    className="w-full rounded-xl bg-surface-alt border border-hairline p-2.5 space-y-1.5 text-left hover:bg-pill transition-all duration-150 active:scale-[0.98] cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0"
+                          style={{
+                            color: catColor,
+                            borderColor: `${catColor}40`,
+                            backgroundColor: `${catColor}14`,
+                          }}
+                        >
+                          <CategoryIcon name={item.icon} className="w-3.5 h-3.5" />
+                        </span>
+                        <span className="text-xs font-medium text-primary truncate">
+                          {item.categoryName}
+                        </span>
+                      </span>
+
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-surface border border-hairline text-muted">
+                          {item.percentage}%
+                        </span>
+                        <span className="text-xs font-semibold font-mono tabular-nums text-primary">
+                          {formatIDR(item.amount)}
+                        </span>
+                      </span>
+                    </div>
+
+                    <div className="h-1.5 w-full rounded-full bg-pill overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{ width: `${item.percentage}%`, backgroundColor: catColor }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </section>
       </div>
 
@@ -983,11 +1181,11 @@ export function BerandaPage() {
         </div>
       )}
 
-      {billPayPrefill && (
+      {quickTxPrefill && (
         <QuickTransactionModal
-          open={Boolean(billPayPrefill)}
-          prefill={billPayPrefill}
-          onClose={() => setBillPayPrefill(null)}
+          open={Boolean(quickTxPrefill)}
+          prefill={quickTxPrefill}
+          onClose={() => setQuickTxPrefill(null)}
         />
       )}
     </div>

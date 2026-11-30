@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import type { AccountType, Database } from '../types/database';
+import type { AccountType, CategoryType, Database } from '../types/database';
 
 export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
   bank: 'Bank',
@@ -102,4 +102,205 @@ export function getPocketProgress(
   const percent = Math.min(100, Math.max(0, Math.round((safeBalance / safeTarget) * 100)));
   const remaining = Math.max(0, safeTarget - safeBalance);
   return { percent, remaining };
+}
+
+export interface SavingsPurposeMeta {
+  purposeLabel: string;
+  icon: string;
+  targetDate?: string | null;
+  note?: string;
+}
+
+export interface SavingsPurposePreset {
+  key: string;
+  label: string;
+  shortLabel: string;
+  icon: string;
+  color: string;
+  defaultName: string;
+  keywords: string[];
+}
+
+export const SAVINGS_CUSTOM_PURPOSE_KEY = 'kustom';
+
+export const SAVINGS_PURPOSE_PRESETS: readonly SavingsPurposePreset[] = [
+  {
+    key: 'nikah',
+    label: 'Tabungan Nikah',
+    shortLabel: 'Tabungan Nikah',
+    icon: 'heart',
+    color: '#EC4899',
+    defaultName: 'Tabungan Nikah',
+    keywords: ['nikah', 'menikah', 'wedding', 'walimah', 'lamaran'],
+  },
+  {
+    key: 'barang',
+    label: 'Beli Barang / Gadget',
+    shortLabel: 'Beli Barang',
+    icon: 'shopping-bag',
+    color: '#3B82F6',
+    defaultName: 'Beli Gadget',
+    keywords: ['beli', 'barang', 'gadget', 'hp', 'iphone', 'laptop', 'macbook', 'kamera'],
+  },
+  {
+    key: 'darurat',
+    label: 'Dana Darurat',
+    shortLabel: 'Dana Darurat',
+    icon: 'shield',
+    color: '#10B981',
+    defaultName: 'Dana Darurat',
+    keywords: ['darurat', 'emergency', 'cadangan', 'jaga'],
+  },
+  {
+    key: 'liburan',
+    label: 'Liburan & Travel',
+    shortLabel: 'Liburan',
+    icon: 'plane',
+    color: '#06B6D4',
+    defaultName: 'Liburan & Travel',
+    keywords: ['liburan', 'travel', 'jalan', 'tiket', 'wisata', 'trip'],
+  },
+  {
+    key: 'pendidikan',
+    label: 'Pendidikan & Karier',
+    shortLabel: 'Pendidikan',
+    icon: 'graduation-cap',
+    color: '#6366F1',
+    defaultName: 'Dana Pendidikan',
+    keywords: ['pendidikan', 'kuliah', 'kursus', 'sertifikasi', 's2', 'skripsi', 'karier'],
+  },
+  {
+    key: 'kendaraan',
+    label: 'Kendaraan & Properti',
+    shortLabel: 'Kendaraan',
+    icon: 'car',
+    color: '#F59E0B',
+    defaultName: 'Kendaraan & Properti',
+    keywords: ['kendaraan', 'motor', 'mobil', 'rumah', 'properti', 'dp', 'kos'],
+  },
+  {
+    key: 'investasi',
+    label: 'Modal Investasi / Trading',
+    shortLabel: 'Investasi',
+    icon: 'trending-up',
+    color: '#8B5CF6',
+    defaultName: 'Modal Investasi',
+    keywords: ['investasi', 'trading', 'modal', 'saham', 'kripto', 'crypto', 'usdt', 'emas', 'reksadana'],
+  },
+];
+
+export function resolveSavingsPurposeDefaults(purposeOrName?: string | null): {
+  preset: SavingsPurposePreset | null;
+  purposeLabel: string;
+  icon: string;
+  color: string;
+} {
+  const raw = purposeOrName?.trim() ?? '';
+  const lower = raw.toLowerCase();
+  if (lower) {
+    const matched = SAVINGS_PURPOSE_PRESETS.find(
+      (p) =>
+        p.key === lower ||
+        p.label.toLowerCase() === lower ||
+        p.shortLabel.toLowerCase() === lower ||
+        p.keywords.some((kw) => lower.includes(kw)),
+    );
+    if (matched) {
+      return {
+        preset: matched,
+        purposeLabel: raw && !['nikah', 'barang', 'darurat', 'liburan', 'pendidikan', 'kendaraan', 'investasi'].includes(lower) && raw.toLowerCase() === matched.shortLabel.toLowerCase()
+          ? matched.label
+          : matched.label,
+        icon: matched.icon,
+        color: matched.color,
+      };
+    }
+  }
+  return {
+    preset: null,
+    purposeLabel: raw || 'Tabungan Kustom',
+    icon: 'piggy-bank',
+    color: '#10B981',
+  };
+}
+
+export function computeMonthlySavingsRecommendation(
+  currentBalance: number,
+  targetAmount: number | null,
+  targetDateIso?: string | null,
+  now = new Date(),
+): { monthsRemaining: number; monthlyAmount: number; remainingAmount: number } | null {
+  if (targetAmount === null || !Number.isFinite(targetAmount) || targetAmount <= 0) return null;
+  if (!targetDateIso || !targetDateIso.trim()) return null;
+
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(targetDateIso.trim());
+  const target = dateOnly
+    ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]))
+    : new Date(targetDateIso);
+  if (Number.isNaN(target.getTime())) return null;
+
+  const { remaining } = getPocketProgress(currentBalance, targetAmount);
+  const rawMonths =
+    (target.getFullYear() - now.getFullYear()) * 12 + (target.getMonth() - now.getMonth());
+  const monthsRemaining = Math.max(1, rawMonths);
+  const monthlyAmount = remaining > 0 ? Math.ceil(remaining / monthsRemaining) : 0;
+  return { monthsRemaining, monthlyAmount, remainingAmount: remaining };
+}
+
+export interface DefaultCategorySeed {
+  name: string;
+  type: CategoryType;
+  icon: string;
+  color: string;
+  isOperationalDefault: boolean;
+}
+
+export const DEFAULT_CATEGORY_SEEDS: readonly DefaultCategorySeed[] = [
+  // Expense categories
+  { name: 'Makan & Minum', type: 'expense', icon: 'utensils', color: '#F43F5E', isOperationalDefault: true },
+  { name: 'Kopi & Jajan', type: 'expense', icon: 'coffee', color: '#FB923C', isOperationalDefault: true },
+  { name: 'Gym & Kesehatan', type: 'expense', icon: 'dumbbell', color: '#10B981', isOperationalDefault: true },
+  { name: 'Kuliah & Akademik', type: 'expense', icon: 'graduation-cap', color: '#3B82F6', isOperationalDefault: true },
+  { name: 'Transportasi & Bensin', type: 'expense', icon: 'car', color: '#F59E0B', isOperationalDefault: true },
+  { name: 'Belanja & Gaya Hidup', type: 'expense', icon: 'shopping-bag', color: '#EC4899', isOperationalDefault: true },
+  { name: 'Tagihan & Kos', type: 'expense', icon: 'receipt', color: '#06B6D4', isOperationalDefault: true },
+  { name: 'Sedekah & Sosial', type: 'expense', icon: 'heart', color: '#14B8A6', isOperationalDefault: true },
+  { name: 'Investasi & Trading', type: 'expense', icon: 'trending-up', color: '#8B5CF6', isOperationalDefault: false },
+  { name: 'Piutang & Talangan', type: 'expense', icon: 'hand-coins', color: '#64748B', isOperationalDefault: false },
+  { name: 'Biaya Admin Bank', type: 'expense', icon: 'landmark', color: '#64748B', isOperationalDefault: true },
+  { name: 'Lainnya', type: 'expense', icon: 'more-horizontal', color: '#64748B', isOperationalDefault: true },
+  // Income categories
+  { name: 'Pemasukan Utama', type: 'income', icon: 'briefcase', color: '#10B981', isOperationalDefault: true },
+  { name: 'Bonus & Dividen', type: 'income', icon: 'gift', color: '#F59E0B', isOperationalDefault: false },
+  { name: 'Hasil Trading / Investasi', type: 'income', icon: 'trending-up', color: '#8B5CF6', isOperationalDefault: false },
+  { name: 'Pengembalian Talangan', type: 'income', icon: 'hand-coins', color: '#06B6D4', isOperationalDefault: false },
+  { name: 'Lainnya', type: 'income', icon: 'plus-circle', color: '#64748B', isOperationalDefault: true },
+];
+
+export function findMissingDefaultCategories(
+  existingCategories: ReadonlyArray<{ name: string; type: CategoryType }>,
+): DefaultCategorySeed[] {
+  const existingKeys = new Set(
+    existingCategories.map((c) => `${c.type}:${c.name.trim().toLowerCase()}`),
+  );
+  return DEFAULT_CATEGORY_SEEDS.filter(
+    (seed) => !existingKeys.has(`${seed.type}:${seed.name.trim().toLowerCase()}`),
+  );
+}
+
+const NON_OP_CATEGORY_LOWER = new Set([
+  'investasi & trading',
+  'piutang & talangan',
+]);
+
+export function isNonOperationalCategoryName(name?: string | null): boolean {
+  if (!name) return false;
+  return NON_OP_CATEGORY_LOWER.has(name.trim().toLowerCase());
+}
+
+export function getCategoryColor(name?: string | null): string {
+  if (!name) return '#64748B';
+  const lower = name.trim().toLowerCase();
+  const seed = DEFAULT_CATEGORY_SEEDS.find((s) => s.name.trim().toLowerCase() === lower);
+  return seed?.color ?? '#64748B';
 }

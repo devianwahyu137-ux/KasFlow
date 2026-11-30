@@ -1,12 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
-import { DATA_CHANGED_EVENT, emitDataChanged, isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  DATA_CHANGED_EVENT,
+  emitDataChanged,
+  isSupabaseConfigured,
+  supabase,
+  type SavingsPurposeMeta,
+} from '../lib/supabase';
 import { useAuth } from './useAuth';
+
+export type { SavingsPurposeMeta } from '../lib/supabase';
 
 export const DISPLAY_NAME_KEY = 'kasflow_display_name';
 export const MONTHLY_BUDGET_KEY = 'kasflow_monthly_budget';
 export const CATEGORY_BUDGETS_KEY = 'kasflow_category_budgets';
 export const RECURRING_BILLS_KEY = 'kasflow_recurring_bills';
 export const RECEIVABLES_KEY = 'kasflow_receivables';
+export const SAVINGS_META_KEY = 'kasflow_savings_meta';
 
 export interface RecurringBill {
   id: string;
@@ -32,6 +41,7 @@ export interface KasflowPrefs {
   categoryBudgets: Record<string, number>;
   recurringBills: RecurringBill[];
   receivables: ReceivableItem[];
+  savingsMeta: Record<string, SavingsPurposeMeta>;
 }
 
 function isPlaceholderDisplayName(name?: string | null): boolean {
@@ -116,6 +126,27 @@ function sanitizeReceivables(raw: unknown): ReceivableItem[] {
   return list;
 }
 
+function sanitizeSavingsMeta(raw: unknown): Record<string, SavingsPurposeMeta> {
+  if (!raw || typeof raw !== 'object') return {};
+  const clean: Record<string, SavingsPurposeMeta> = {};
+  for (const [accId, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (!accId || !val || typeof val !== 'object') continue;
+    const obj = val as Partial<SavingsPurposeMeta>;
+    const purposeLabel = typeof obj.purposeLabel === 'string' ? obj.purposeLabel.trim() : '';
+    if (!purposeLabel) continue;
+    clean[accId] = {
+      purposeLabel,
+      icon: typeof obj.icon === 'string' && obj.icon.trim() ? obj.icon.trim() : 'piggy-bank',
+      targetDate:
+        typeof obj.targetDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(obj.targetDate.trim())
+          ? obj.targetDate.trim().slice(0, 10)
+          : null,
+      note: typeof obj.note === 'string' && obj.note.trim() ? obj.note.trim() : undefined,
+    };
+  }
+  return clean;
+}
+
 function readLocalPrefs(): KasflowPrefs {
   try {
     const displayName = localStorage.getItem(DISPLAY_NAME_KEY)?.trim() ?? '';
@@ -128,7 +159,9 @@ function readLocalPrefs(): KasflowPrefs {
     const recurringBills = rawBills ? sanitizeBills(JSON.parse(rawBills)) : [];
     const rawRec = localStorage.getItem(RECEIVABLES_KEY);
     const receivables = rawRec ? sanitizeReceivables(JSON.parse(rawRec)) : [];
-    return { displayName, monthlyBudget, categoryBudgets, recurringBills, receivables };
+    const rawSavingsMeta = localStorage.getItem(SAVINGS_META_KEY);
+    const savingsMeta = rawSavingsMeta ? sanitizeSavingsMeta(JSON.parse(rawSavingsMeta)) : {};
+    return { displayName, monthlyBudget, categoryBudgets, recurringBills, receivables, savingsMeta };
   } catch {
     return {
       displayName: '',
@@ -136,6 +169,7 @@ function readLocalPrefs(): KasflowPrefs {
       categoryBudgets: {},
       recurringBills: [],
       receivables: [],
+      savingsMeta: {},
     };
   }
 }
@@ -164,6 +198,12 @@ function writeLocalPrefs(prefs: KasflowPrefs): void {
       localStorage.setItem(RECEIVABLES_KEY, JSON.stringify(prefs.receivables));
     } else {
       localStorage.removeItem(RECEIVABLES_KEY);
+    }
+
+    if (Object.keys(prefs.savingsMeta).length > 0) {
+      localStorage.setItem(SAVINGS_META_KEY, JSON.stringify(prefs.savingsMeta));
+    } else {
+      localStorage.removeItem(SAVINGS_META_KEY);
     }
   } catch {
     // Ignore storage quota or private-mode errors gracefully.
@@ -214,41 +254,52 @@ export function usePreferences() {
     }
   }, [user]);
 
-  // Hydrate preferences from Supabase user_metadata.kasflow_prefs on login / session refresh.
+  // Hydrate preferences from Supabase user_metadata.kasflow_prefs & savings_meta on login / session refresh.
   useEffect(() => {
     const cloudRaw = user?.user_metadata?.kasflow_prefs as Partial<KasflowPrefs> | undefined;
-    if (!user || !cloudRaw || typeof cloudRaw !== 'object') return;
+    const cloudSavingsRaw = user?.user_metadata?.savings_meta;
+    if (!user || (!cloudRaw && !cloudSavingsRaw)) return;
 
-    const signature = `${user.id}:${JSON.stringify(cloudRaw)}`;
+    const signature = `${user.id}:${JSON.stringify({ prefs: cloudRaw ?? null, savingsMeta: cloudSavingsRaw ?? null })}`;
     if (signature === lastHydratedSignature) return;
     lastHydratedSignature = signature;
 
     const local = readLocalPrefs();
-    const cloudName = typeof cloudRaw.displayName === 'string' ? cloudRaw.displayName.trim() : '';
+    const safeCloud = cloudRaw && typeof cloudRaw === 'object' ? cloudRaw : {};
+    const cloudName = typeof safeCloud.displayName === 'string' ? safeCloud.displayName.trim() : '';
     const mergedDisplayName = !isPlaceholderDisplayName(local.displayName)
       ? isPlaceholderDisplayName(cloudName)
         ? local.displayName
         : cloudName
       : cloudName || local.displayName;
 
+    const mergedSavingsMeta =
+      cloudSavingsRaw !== undefined || safeCloud.savingsMeta !== undefined
+        ? {
+            ...sanitizeSavingsMeta(safeCloud.savingsMeta),
+            ...sanitizeSavingsMeta(cloudSavingsRaw),
+          }
+        : local.savingsMeta;
+
     const merged: KasflowPrefs = {
       displayName: mergedDisplayName,
       monthlyBudget:
-        typeof cloudRaw.monthlyBudget === 'number' && Number.isFinite(cloudRaw.monthlyBudget)
-          ? Math.max(0, Math.trunc(cloudRaw.monthlyBudget))
+        typeof safeCloud.monthlyBudget === 'number' && Number.isFinite(safeCloud.monthlyBudget)
+          ? Math.max(0, Math.trunc(safeCloud.monthlyBudget))
           : local.monthlyBudget,
       categoryBudgets:
-        cloudRaw.categoryBudgets !== undefined
-          ? sanitizeCategoryBudgets(cloudRaw.categoryBudgets)
+        safeCloud.categoryBudgets !== undefined
+          ? sanitizeCategoryBudgets(safeCloud.categoryBudgets)
           : local.categoryBudgets,
       recurringBills:
-        cloudRaw.recurringBills !== undefined
-          ? sanitizeBills(cloudRaw.recurringBills)
+        safeCloud.recurringBills !== undefined
+          ? sanitizeBills(safeCloud.recurringBills)
           : local.recurringBills,
       receivables:
-        cloudRaw.receivables !== undefined
-          ? sanitizeReceivables(cloudRaw.receivables)
+        safeCloud.receivables !== undefined
+          ? sanitizeReceivables(safeCloud.receivables)
           : local.receivables,
+      savingsMeta: mergedSavingsMeta,
     };
 
     writeLocalPrefs(merged);
@@ -261,7 +312,7 @@ export function usePreferences() {
     writeLocalPrefs(next);
     setPrefs(next);
     if (user) {
-      lastHydratedSignature = `${user.id}:${JSON.stringify(next)}`;
+      lastHydratedSignature = `${user.id}:${JSON.stringify({ prefs: next, savingsMeta: next.savingsMeta })}`;
     }
     emitDataChanged();
 
@@ -269,7 +320,10 @@ export function usePreferences() {
 
     setSyncingPrefs(true);
     const { error } = await supabase.auth.updateUser({
-      data: { kasflow_prefs: next },
+      data: {
+        kasflow_prefs: next,
+        savings_meta: next.savingsMeta,
+      },
     });
     setSyncingPrefs(false);
     return error ? error.message : null;
@@ -350,12 +404,30 @@ export function usePreferences() {
     }));
   }
 
+  function saveSavingsMeta(accountId: string, meta: SavingsPurposeMeta | null): Promise<string | null> {
+    return commitPrefs((curr) => {
+      const nextMeta = { ...curr.savingsMeta };
+      if (!meta || !meta.purposeLabel.trim()) {
+        delete nextMeta[accountId];
+      } else {
+        nextMeta[accountId] = {
+          purposeLabel: meta.purposeLabel.trim(),
+          icon: meta.icon.trim() || 'piggy-bank',
+          targetDate: meta.targetDate?.trim() || null,
+          note: meta.note?.trim() || undefined,
+        };
+      }
+      return { ...curr, savingsMeta: nextMeta };
+    });
+  }
+
   return {
     savedDisplayName: prefs.displayName,
     monthlyBudget: prefs.monthlyBudget,
     categoryBudgets: prefs.categoryBudgets,
     recurringBills: prefs.recurringBills,
     receivables: prefs.receivables,
+    savingsMeta: prefs.savingsMeta,
     syncingPrefs,
     saveDisplayName,
     saveMonthlyBudget,
@@ -365,5 +437,6 @@ export function usePreferences() {
     addReceivable,
     settleReceivable,
     deleteReceivable,
+    saveSavingsMeta,
   };
 }

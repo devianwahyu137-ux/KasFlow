@@ -5,6 +5,7 @@ export const NEW_ACCOUNT_SENTINEL = '__NEW_ACCOUNT__';
 export type AiCopilotIntent =
   | 'create_transactions'
   | 'create_account'
+  | 'create_category'
   | 'edit_transaction'
   | 'reconcile_balance'
   | 'query_analytics'
@@ -18,7 +19,16 @@ export interface AiNewAccountProposal {
   is_pocket: boolean;
   parent_account_id?: string | null;
   target_amount?: number | null;
+  purpose_label?: string | null;
+  target_date?: string | null;
   color: string;
+}
+
+export interface AiNewCategoryProposal {
+  name: string;
+  category_type: CategoryType;
+  icon?: string;
+  color?: string;
 }
 
 export interface AiProposedTransaction {
@@ -45,6 +55,7 @@ export interface AiModelResponse {
   clarificationOptions?: string[];
   transactions?: AiProposedTransaction[];
   newAccount?: AiNewAccountProposal;
+  newCategory?: AiNewCategoryProposal;
   editTargetId?: string;
   reconcileTarget?: AiReconcileTarget;
 }
@@ -91,11 +102,52 @@ export interface AiRecentTransactionContext {
   transaction_date: string;
 }
 
+export interface AiCategoryBreakdownContext {
+  categoryId: string;
+  categoryName: string;
+  expenseAmount: number;
+  incomeAmount: number;
+  count: number;
+  expenseSharePct: number;
+}
+
+export interface AiCategoryBudgetContext {
+  categoryId: string;
+  categoryName: string;
+  limit: number;
+  spent: number;
+  remaining: number;
+  pct: number;
+}
+
+export interface AiSavingsPlacementContext {
+  id: string;
+  name: string;
+  purposeLabel: string;
+  parent_name: string | null;
+  balance: number;
+  target_amount: number | null;
+  targetDate: string | null;
+  mode: 'bebas_target' | 'berbasis_target' | 'rutin';
+}
+
+export interface AiRecurringBillContext {
+  name: string;
+  amount: number;
+  dueDay: number;
+  accountName: string | null;
+}
+
 export interface AiCopilotContextPayload {
   accounts: AiAccountContext[];
   categories: AiCategoryContext[];
   summary: AiSummaryContext;
   recentTransactions: AiRecentTransactionContext[];
+  categoryBreakdown?: AiCategoryBreakdownContext[];
+  categoryBudgets?: AiCategoryBudgetContext[];
+  savingsPlacements?: AiSavingsPlacementContext[];
+  totalSavings?: number;
+  recurringBills?: AiRecurringBillContext[];
   todayIso: string;
   timezone: string;
 }

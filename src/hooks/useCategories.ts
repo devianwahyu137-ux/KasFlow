@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { DATA_CHANGED_EVENT, emitDataChanged, isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  DATA_CHANGED_EVENT,
+  emitDataChanged,
+  findMissingDefaultCategories,
+  isSupabaseConfigured,
+  supabase,
+} from '../lib/supabase';
 import type { Category, CategoryType } from '../types/database';
 import { useAuth } from './useAuth';
+
+const syncedUsersThisSession = new Set<string>();
 
 export function useCategories() {
   const { user } = useAuth();
@@ -30,7 +38,31 @@ export function useCategories() {
       setError('Gagal memuat kategori dari Supabase. Pastikan migrasi SQL sudah dijalankan.');
       setCategories([]);
     } else {
-      setCategories(data ?? []);
+      let rows = data ?? [];
+
+      // Idempotently seed any newly added lifestyle/investment default categories once per session.
+      if (!syncedUsersThisSession.has(user.id)) {
+        syncedUsersThisSession.add(user.id);
+        const missing = findMissingDefaultCategories(rows);
+        if (missing.length > 0) {
+          const { data: inserted } = await supabase
+            .from('categories')
+            .insert(
+              missing.map((m) => ({
+                user_id: user.id,
+                name: m.name,
+                type: m.type,
+                icon: m.icon,
+              })),
+            )
+            .select('*');
+          if (inserted && inserted.length > 0) {
+            rows = [...rows, ...inserted];
+          }
+        }
+      }
+
+      setCategories(rows);
     }
 
     setLoading(false);
@@ -65,6 +97,13 @@ export function useCategories() {
     if (!user) return 'Sesi pengguna tidak ditemukan.';
     const trimmed = input.name.trim();
     if (!trimmed) return 'Nama kategori wajib diisi.';
+    if (
+      categories.some(
+        (c) => c.type === input.type && c.name.trim().toLowerCase() === trimmed.toLowerCase(),
+      )
+    ) {
+      return 'Kategori dengan nama tersebut sudah tersedia.';
+    }
 
     const { error: insertError } = await supabase.from('categories').insert({
       user_id: user.id,

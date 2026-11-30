@@ -3,6 +3,8 @@ import {
   ACCOUNT_TYPE_LABELS,
   getLocalDateKey,
   getPocketProgress,
+  resolveSavingsPurposeDefaults,
+  type SavingsPurposeMeta,
 } from '../lib/supabase.ts';
 import type { Account, Category, Transaction } from '../types/database.ts';
 import { computeReportSummary, isBalanceAdjustmentTx } from './reportAggregator.ts';
@@ -11,6 +13,7 @@ export interface ExportFinancialReportParams {
   transactions: Transaction[];
   allAccounts: Account[];
   allCategories: Category[];
+  savingsMeta?: Record<string, SavingsPurposeMeta>;
   filterLabel: string;
   accountFilterLabel: string;
   scopeLabel: string;
@@ -154,6 +157,7 @@ export async function exportFinancialReportXlsx(
     transactions,
     allAccounts,
     allCategories,
+    savingsMeta = {},
     filterLabel,
     accountFilterLabel,
     scopeLabel,
@@ -464,51 +468,67 @@ export async function exportFinancialReportXlsx(
     views: [{ state: 'frozen', ySplit: 1 }],
   });
   const pocketHeader = pocketSheet.addRow([
-    'Nama Pocket',
+    'Nama Tabungan / Pocket',
     'Rekening Induk',
-    'Jenis Target',
+    'Jenis / Tujuan',
+    'Mode',
     'Saldo Terkumpul',
     'Nominal Target',
     'Progres (%)',
     'Sisa Kekurangan',
   ]);
-  styleHeaderRow(pocketHeader, 7, [4, 5, 6, 7]);
+  styleHeaderRow(pocketHeader, 8, [5, 6, 7, 8]);
 
   const activePockets = allAccounts.filter(
     (a) => !a.is_archived && a.parent_account_id !== null,
   );
   if (activePockets.length === 0) {
-    const emptyPocketRow = pocketSheet.addRow(['Belum ada pocket aktif yang dibuat']);
-    pocketSheet.mergeCells(`A${emptyPocketRow.number}:G${emptyPocketRow.number}`);
-    styleDataRow(emptyPocketRow, 7);
+    const emptyPocketRow = pocketSheet.addRow(['Belum ada tabungan atau pocket aktif yang dibuat']);
+    pocketSheet.mergeCells(`A${emptyPocketRow.number}:H${emptyPocketRow.number}`);
+    styleDataRow(emptyPocketRow, 8);
     emptyPocketRow.getCell(1).font = { italic: true, color: { argb: 'FF64748B' } };
   } else {
     activePockets.forEach((pocket, idx) => {
       const balance = Number(pocket.balance) || 0;
       const target = Number(pocket.target_amount) || 0;
+      const isGoalMode = target > 0;
       const { percent, remaining } = getPocketProgress(balance, target);
       const parentName = pocket.parent_account_id
         ? (accountById.get(pocket.parent_account_id)?.name ?? '-')
         : '-';
+      const meta = savingsMeta[pocket.id];
+      const purposeLabel =
+        meta?.purposeLabel?.trim() ||
+        (pocket.pocket_type === 'routine'
+          ? 'Alokasi Rutin'
+          : resolveSavingsPurposeDefaults(pocket.name).purposeLabel);
+      const modeLabel = isGoalMode ? 'Berbasis Target' : 'Bebas Target';
 
       const row = pocketSheet.addRow([
         pocket.name,
         parentName,
-        pocket.pocket_type === 'routine' ? 'Rutin' : 'Akumulasi',
+        purposeLabel,
+        modeLabel,
         balance,
-        target,
-        percent,
-        remaining,
+        isGoalMode ? target : '-',
+        isGoalMode ? percent : '-',
+        isGoalMode ? remaining : '-',
       ]);
-      styleDataRow(row, 7, {
-        currencyCols: [4, 5, 7],
-        numericCols: [6],
+      styleDataRow(row, 8, {
+        currencyCols: isGoalMode ? [5, 6, 8] : [5],
+        numericCols: isGoalMode ? [7] : [],
         zebra: idx % 2 === 1,
       });
-      row.getCell(6).numFmt = '0';
+      if (isGoalMode) {
+        row.getCell(7).numFmt = '0';
+      } else {
+        for (const colIdx of [6, 7, 8]) {
+          row.getCell(colIdx).alignment = { vertical: 'middle', horizontal: 'right' };
+        }
+      }
     });
   }
-  applyColumnWidths(pocketSheet, [24, 22, 16, 22, 22, 16, 22, 16, 16]);
+  applyColumnWidths(pocketSheet, [26, 20, 24, 18, 20, 20, 14, 20, 16]);
 
   // 4. Sheet: Log Transaksi
   const logSheet = workbook.addWorksheet('Log Transaksi', {

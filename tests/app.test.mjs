@@ -3,19 +3,26 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ExcelJS from 'exceljs';
 import {
+  computeMonthlySavingsRecommendation,
+  findMissingDefaultCategories,
   formatIDR,
   formatThousandInput,
   formatTransactionGroupLabel,
   getLocalDateKey,
   getPocketProgress,
+  isNonOperationalCategoryName,
   parseIDRInput,
+  SAVINGS_PURPOSE_PRESETS,
 } from '../src/lib/supabase.ts';
 import {
   exportFinancialReportXlsx,
   IDR_EXCEL_FORMAT,
 } from '../src/utils/excelExporter.ts';
 import { exportBankStatementPdf } from '../src/utils/pdfStatementExporter.ts';
-import { validateAiCopilotResponse } from '../src/utils/aiCopilotValidator.ts';
+import {
+  buildAiCopilotContext,
+  validateAiCopilotResponse,
+} from '../src/utils/aiCopilotValidator.ts';
 import {
   buildBankStatementLedger,
   computeDailyCashflowTrend,
@@ -480,12 +487,15 @@ test('exportFinancialReportXlsx builds a valid 4-sheet workbook with accurate to
   assert.ok(foundSumFormula);
 
   const pocketSheet = parsed.getWorksheet('Target & Pocket');
+  assert.equal(pocketSheet.getRow(1).getCell(3).value, 'Jenis / Tujuan');
+  assert.equal(pocketSheet.getRow(1).getCell(4).value, 'Mode');
   assert.equal(pocketSheet.getRow(2).getCell(1).value, 'Pocket Sepatu');
   assert.equal(pocketSheet.getRow(2).getCell(2).value, 'Bank Jago');
-  assert.equal(pocketSheet.getRow(2).getCell(4).value, 400000);
-  assert.equal(pocketSheet.getRow(2).getCell(5).value, 1000000);
-  assert.equal(pocketSheet.getRow(2).getCell(6).value, 40);
-  assert.equal(pocketSheet.getRow(2).getCell(7).value, 600000);
+  assert.equal(pocketSheet.getRow(2).getCell(4).value, 'Berbasis Target');
+  assert.equal(pocketSheet.getRow(2).getCell(5).value, 400000);
+  assert.equal(pocketSheet.getRow(2).getCell(6).value, 1000000);
+  assert.equal(pocketSheet.getRow(2).getCell(7).value, 40);
+  assert.equal(pocketSheet.getRow(2).getCell(8).value, 600000);
 
   const logSheet = parsed.getWorksheet('Log Transaksi');
   assert.equal(logSheet.rowCount, 4); // 1 header + 3 transactions
@@ -1532,4 +1542,306 @@ test('validateAiCopilotResponse supports mixed intent, duplicate guard, batch th
   );
   assert.match(apiSrc, /__NEW_ACCOUNT__/);
   assert.match(apiSrc, /images/);
+});
+
+test('Tabunganku savings vaults, lifestyle categories, Excel/PDF modes, and expanded AI Copilot work cleanly', async () => {
+  // 1. Lifestyle & non-operational categories seeding is idempotent & case-insensitive
+  const existingCats = [
+    { name: 'makan & minum', type: 'expense' },
+    { name: 'pemasukan utama', type: 'income' },
+  ];
+  const missing = findMissingDefaultCategories(existingCats);
+  const missingNames = missing.map((m) => m.name);
+  assert.ok(missingNames.includes('Gym & Kesehatan'));
+  assert.ok(missingNames.includes('Kuliah & Akademik'));
+  assert.ok(missingNames.includes('Transportasi & Bensin'));
+  assert.ok(missingNames.includes('Investasi & Trading'));
+  assert.ok(missingNames.includes('Piutang & Talangan'));
+  assert.ok(!missingNames.includes('Makan & Minum'));
+  assert.ok(!missingNames.includes('Pemasukan Utama'));
+
+  assert.equal(isNonOperationalCategoryName('Investasi & Trading'), true);
+  assert.equal(isNonOperationalCategoryName('Piutang & Talangan'), true);
+  assert.equal(isNonOperationalCategoryName('Gym & Kesehatan'), false);
+
+  // 2. Savings presets & monthly recommendation math
+  assert.ok(SAVINGS_PURPOSE_PRESETS.some((p) => p.label === 'Tabungan Nikah' && p.icon === 'heart'));
+  assert.ok(SAVINGS_PURPOSE_PRESETS.some((p) => p.label === 'Dana Darurat' && p.icon === 'shield'));
+  const rec = computeMonthlySavingsRecommendation(
+    2_000_000,
+    14_000_000,
+    '2027-05-30',
+    new Date(2026, 10, 30),
+  );
+  assert.deepEqual(rec, {
+    monthsRemaining: 6,
+    monthlyAmount: 2_000_000,
+    remainingAmount: 12_000_000,
+  });
+
+  // 3. Excel & PDF exporters render Jenis / Tujuan and Bebas Target vs Berbasis Target accurately
+  const accounts = [
+    {
+      id: 'acc-jago',
+      user_id: 'u1',
+      name: 'Bank Jago',
+      type: 'bank',
+      parent_account_id: null,
+      pocket_type: 'main',
+      target_amount: 0,
+      balance: 5_000_000,
+      color: '#F59E0B',
+      icon: 'landmark',
+      is_archived: false,
+      created_at: '2026-11-01T00:00:00Z',
+    },
+    {
+      id: 'tab-nikah',
+      user_id: 'u1',
+      name: 'Tabungan Nikah 2028',
+      type: 'bank',
+      parent_account_id: 'acc-jago',
+      pocket_type: 'goal',
+      target_amount: 50_000_000,
+      balance: 2_000_000,
+      color: '#EC4899',
+      icon: 'heart',
+      is_archived: false,
+      created_at: '2026-11-02T00:00:00Z',
+    },
+    {
+      id: 'tab-darurat',
+      user_id: 'u1',
+      name: 'Dana Jaga-Jaga',
+      type: 'bank',
+      parent_account_id: 'acc-jago',
+      pocket_type: 'goal',
+      target_amount: null,
+      balance: 1_500_000,
+      color: '#10B981',
+      icon: 'shield',
+      is_archived: false,
+      created_at: '2026-11-03T00:00:00Z',
+    },
+  ];
+  const savingsMeta = {
+    'tab-nikah': {
+      purposeLabel: 'Tabungan Nikah',
+      icon: 'heart',
+      targetDate: '2028-06-01',
+    },
+    'tab-darurat': {
+      purposeLabel: 'Dana Darurat',
+      icon: 'shield',
+      targetDate: null,
+    },
+  };
+  const categories = [
+    { id: 'cat-gym', user_id: 'u1', name: 'Gym & Kesehatan', type: 'expense', icon: 'dumbbell', created_at: '2026-11-01T00:00:00Z' },
+    { id: 'cat-inv', user_id: 'u1', name: 'Investasi & Trading', type: 'expense', icon: 'trending-up', created_at: '2026-11-01T00:00:00Z' },
+  ];
+  const wb = await exportFinancialReportXlsx({
+    transactions: [],
+    allAccounts: accounts,
+    allCategories: categories,
+    savingsMeta,
+    filterLabel: 'Bulan Ini',
+    accountFilterLabel: 'Semua Rekening',
+    scopeLabel: 'Semua',
+  });
+  const parsedWb = new ExcelJS.Workbook();
+  await parsedWb.xlsx.load(await wb.xlsx.writeBuffer());
+  const pocketSheet = parsedWb.getWorksheet('Target & Pocket');
+  assert.equal(pocketSheet.getRow(2).getCell(3).value, 'Tabungan Nikah');
+  assert.equal(pocketSheet.getRow(2).getCell(4).value, 'Berbasis Target');
+  assert.equal(pocketSheet.getRow(2).getCell(6).value, 50_000_000);
+  assert.equal(pocketSheet.getRow(3).getCell(3).value, 'Dana Darurat');
+  assert.equal(pocketSheet.getRow(3).getCell(4).value, 'Bebas Target');
+  assert.equal(pocketSheet.getRow(3).getCell(6).value, '-');
+  assert.equal(pocketSheet.getRow(3).getCell(7).value, '-');
+  assert.equal(pocketSheet.getRow(3).getCell(8).value, '-');
+
+  const summary = computeReportSummary([], accounts, categories);
+  const statement = buildBankStatementLedger({
+    allTransactions: [],
+    filteredTransactions: [],
+    targetAccounts: accounts,
+    startDate: '2026-11-01',
+    endDate: '2026-11-30',
+    allAccounts: accounts,
+    allCategories: categories,
+  });
+  const pdfDoc = await exportBankStatementPdf({
+    statement,
+    summary,
+    pockets: [accounts[1], accounts[2]],
+    allAccounts: accounts,
+    savingsMeta,
+    ownerName: 'Peds',
+    periodLabel: 'Nov 2026',
+    accountLabel: 'Semua Rekening',
+    scopeLabel: 'Semua',
+  });
+  assert.ok(pdfDoc.getNumberOfPages() >= 1);
+
+  // 4. Expanded AI Copilot: custom Tabunganku creation, create_category, non-op auto-guard & richer context
+  const nikahVault = validateAiCopilotResponse(
+    {
+      intent: 'create_account',
+      reply: 'Saya siapkan Tabungan Nikah di Bank Jago target Rp 50.000.000 dengan alokasi awal Rp 2.000.000.',
+      newAccount: {
+        name: 'Tabungan Nikah',
+        account_type: 'bank',
+        initial_balance: 2_000_000,
+        is_pocket: true,
+        parent_account_id: 'acc-jago',
+        purpose_label: 'Tabungan Nikah',
+        target_amount: 50_000_000,
+        target_date: '2028-06-01',
+        color: '#EC4899',
+      },
+    },
+    accounts,
+    categories,
+    [],
+  );
+  assert.equal(nikahVault.intent, 'create_account');
+  assert.equal(nikahVault.requiresConfirmation, true);
+  assert.equal(nikahVault.newAccount?.isPocket, true);
+  assert.equal(nikahVault.newAccount?.purposeLabel, 'Tabungan Nikah');
+  assert.equal(nikahVault.newAccount?.targetDate, '2028-06-01');
+  assert.equal(nikahVault.newAccount?.initialBalance, 2_000_000);
+  assert.equal(nikahVault.newAccount?.targetAmount, 50_000_000);
+
+  const openEndedVault = validateAiCopilotResponse(
+    {
+      intent: 'create_account',
+      reply: 'Siap, Tabungan Beli HP tanpa target di Bank Jago dengan setor awal Rp 1.500.000.',
+      newAccount: {
+        name: 'Beli HP',
+        account_type: 'bank',
+        initial_balance: 1_500_000,
+        is_pocket: true,
+        parent_account_id: 'acc-jago',
+        purpose_label: 'Beli Barang / Gadget',
+        target_amount: null,
+        color: '#3B82F6',
+      },
+    },
+    accounts,
+    categories,
+    [],
+  );
+  assert.equal(openEndedVault.newAccount?.targetAmount, null);
+  assert.equal(openEndedVault.newAccount?.purposeLabel, 'Beli Barang / Gadget');
+  assert.equal(openEndedVault.newAccount?.initialBalance, 1_500_000);
+
+  const newCat = validateAiCopilotResponse(
+    {
+      intent: 'create_category',
+      reply: 'Kategori baru Hobi & Koleksi siap ditambahkan.',
+      newCategory: {
+        name: 'Hobi & Koleksi',
+        category_type: 'expense',
+        icon: 'gamepad-2',
+        color: '#8B5CF6',
+      },
+    },
+    accounts,
+    categories,
+    [],
+  );
+  assert.equal(newCat.intent, 'create_category');
+  assert.equal(newCat.requiresConfirmation, true);
+  assert.deepEqual(newCat.newCategory, {
+    name: 'Hobi & Koleksi',
+    categoryType: 'expense',
+    icon: 'gamepad-2',
+    color: '#8B5CF6',
+  });
+
+  // Duplicate category is rejected cleanly
+  const dupCat = validateAiCopilotResponse(
+    {
+      intent: 'create_category',
+      reply: 'Tambah Gym & Kesehatan.',
+      newCategory: {
+        name: 'gym & kesehatan',
+        category_type: 'expense',
+      },
+    },
+    accounts,
+    categories,
+    [],
+  );
+  assert.equal(dupCat.intent, 'unsupported');
+  assert.match(dupCat.reply, /sudah tersedia/i);
+
+  // Investasi & Trading transaction is forced non-operational even if model flags true
+  const invTx = validateAiCopilotResponse(
+    {
+      intent: 'create_transactions',
+      reply: 'Catat beli USDT Rp 500.000.',
+      transactions: [
+        {
+          type: 'expense',
+          amount: 500_000,
+          account_id: 'acc-jago',
+          category_id: 'cat-inv',
+          is_operational: true,
+          note: 'Beli USDT',
+          transaction_date: '2026-11-30T10:00:00+07:00',
+        },
+      ],
+    },
+    accounts,
+    categories,
+    [],
+    '2026-11-30T12:00:00+07:00',
+  );
+  assert.equal(invTx.transactions[0].isOperational, false);
+
+  // Richer AI context includes savingsPlacements, totalSavings, categoryBreakdown, categoryBudgets, recurringBills
+  const richCtx = buildAiCopilotContext({
+    accounts,
+    categories,
+    transactions: [],
+    accountMap: Object.fromEntries(accounts.map((a) => [a.id, a])),
+    categoryMap: Object.fromEntries(categories.map((c) => [c.id, c])),
+    savingsMeta,
+    categoryBudgets: { 'cat-gym': 400_000 },
+    recurringBills: [{ name: 'Gym Membership', amount: 350_000, dueDay: 1, accountId: 'acc-jago' }],
+    summary: {
+      totalBalance: 8_500_000,
+      freeCash: 5_000_000,
+      lockedPocket: 3_500_000,
+      monthlyIncome: 0,
+      monthlyExpense: 0,
+      operationalExpense: 0,
+      nonOperationalExpense: 0,
+      dailyAverage: 0,
+      safeDailySpend: 0,
+      savingsRate: 0,
+    },
+  });
+  assert.equal(richCtx.totalSavings, 3_500_000);
+  assert.equal(richCtx.savingsPlacements?.length, 2);
+  assert.equal(richCtx.savingsPlacements?.[0].purposeLabel, 'Tabungan Nikah');
+  assert.equal(richCtx.savingsPlacements?.[1].mode, 'bebas_target');
+  assert.equal(richCtx.categoryBudgets?.length, 1);
+  assert.equal(richCtx.recurringBills?.length, 1);
+
+  // UI integration markers check
+  const berandaSrc = fs.readFileSync(new URL('../src/pages/BerandaPage.tsx', import.meta.url), 'utf8');
+  assert.match(berandaSrc, /Tabunganku &amp; Penempatan/);
+  assert.match(berandaSrc, /Pos Pengeluaran &amp; Aktivitas Utama/);
+  assert.match(berandaSrc, /Non-Op/);
+  assert.doesNotMatch(berandaSrc, /Operasional: \{formatIDR.*truncate/);
+
+  const rekeningSrc = fs.readFileSync(new URL('../src/pages/RekeningPage.tsx', import.meta.url), 'utf8');
+  assert.match(rekeningSrc, /\+ Setor/);
+  assert.match(rekeningSrc, /Tarik/);
+
+  const prefsSrc = fs.readFileSync(new URL('../src/hooks/usePreferences.ts', import.meta.url), 'utf8');
+  assert.match(prefsSrc, /savings_meta/);
 });

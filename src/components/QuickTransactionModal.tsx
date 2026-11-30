@@ -10,10 +10,11 @@ import {
   emitDataChanged,
   formatIDR,
   formatThousandInput,
+  isNonOperationalCategoryName,
   parseIDRInput,
   supabase,
 } from '../lib/supabase';
-import type { Transaction, TransactionPreset, TransactionType } from '../types/database';
+import type { Category, Transaction, TransactionPreset, TransactionType } from '../types/database';
 
 export interface QuickTransactionPrefill {
   type?: TransactionType;
@@ -178,7 +179,11 @@ export function QuickTransactionModal({
       setAdminFee(0);
       setPassThroughExpense(false);
       setCategoryId(prefill?.categoryId ?? null);
-      setIsOperational(prefill?.isOperational ?? true);
+      const allCats = [...expenseCategories, ...incomeCategories];
+      const matchedCatName = prefill?.categoryId
+        ? allCats.find((c) => c.id === prefill.categoryId)?.name
+        : undefined;
+      setIsOperational(prefill?.isOperational ?? !isNonOperationalCategoryName(matchedCatName));
       setNote(prefill?.note ?? '');
       setTxDateLocal(toLocalDateTimeInput());
     }
@@ -240,6 +245,13 @@ export function QuickTransactionModal({
     if (nextId === toAccountId) {
       const alt = selectableAccounts.find((a) => a.id !== nextId)?.id ?? '';
       setToAccountId(alt);
+    }
+  }
+
+  function handleSelectCategory(cat: Category) {
+    setCategoryId(cat.id);
+    if (!isEditing) {
+      setIsOperational(!isNonOperationalCategoryName(cat.name));
     }
   }
 
@@ -723,7 +735,7 @@ export function QuickTransactionModal({
                       <button
                         key={cat.id}
                         type="button"
-                        onClick={() => setCategoryId(cat.id)}
+                        onClick={() => handleSelectCategory(cat)}
                         className={`min-h-[60px] px-1.5 py-2 rounded-xl border flex flex-col items-center justify-center gap-1.5 text-center transition-all duration-150 active:scale-[0.97] cursor-pointer ${
                           selected
                             ? `bg-pill ${currentMeta.activeBorderClass} text-primary`
@@ -787,7 +799,13 @@ export function QuickTransactionModal({
                   type="button"
                   role="switch"
                   aria-checked={markAsReceivable}
-                  onClick={() => setMarkAsReceivable((prev) => !prev)}
+                  onClick={() =>
+                    setMarkAsReceivable((prev) => {
+                      const next = !prev;
+                      if (next && !isEditing) setIsOperational(false);
+                      return next;
+                    })
+                  }
                   className="w-full min-h-[44px] flex items-center justify-between gap-2 text-left cursor-pointer"
                 >
                   <span className="inline-flex items-center gap-2 text-xs font-medium text-primary">

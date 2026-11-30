@@ -25,6 +25,7 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
+import { CategoryIcon } from './CategoryIcon';
 import { QuickTransactionModal, type QuickTransactionPrefill } from './QuickTransactionModal';
 import { useAccounts } from '../hooks/useAccounts';
 import { useAuth } from '../hooks/useAuth';
@@ -274,7 +275,13 @@ export function AiCopilotDrawer({
     monthlyExpense,
     monthlyOperationalExpense,
   } = useTransactions();
-  const { monthlyBudget } = usePreferences();
+  const {
+    monthlyBudget,
+    categoryBudgets,
+    recurringBills,
+    savingsMeta,
+    saveSavingsMeta,
+  } = usePreferences();
 
   const [messages, setMessages] = useState<ChatMessage[]>(() => loadStoredMessages());
   const [execMode, setExecMode] = useState<ExecutionMode>(() => loadExecMode());
@@ -308,22 +315,13 @@ export function AiCopilotDrawer({
         'Buatkan dompet Cash',
       ];
     }
-    if (mainAccounts.length === 1) {
-      const acc = mainAccounts[0].name;
-      return [
-        `Makan 25rb di ${acc}`,
-        `Kopi 18rb di ${acc}`,
-        'Cek pengeluaran operasional bulan ini',
-        'Sisa batas aman harianku?',
-      ];
-    }
-    const acc1 = mainAccounts[0].name;
-    const acc2 = mainAccounts[1].name;
+    const preferredAcc =
+      mainAccounts.find((a) => /jago/i.test(a.name))?.name ?? mainAccounts[0].name;
     return [
-      `Makan 25rb di ${acc1}`,
-      `Tf ${acc1} ke ${acc2} 100rb`,
+      `Bensin 25rb pake ${preferredAcc}`,
+      `Buatkan tabungan nikah di ${preferredAcc}`,
+      'Cek tabunganku & pos pengeluaran',
       'Cek pengeluaran operasional bulan ini',
-      'Sisa batas aman harianku?',
     ];
   }, [mainAccounts]);
 
@@ -400,6 +398,9 @@ export function AiCopilotDrawer({
       transactions,
       accountMap,
       categoryMap,
+      savingsMeta,
+      categoryBudgets,
+      recurringBills,
       now,
       summary: {
         totalBalance: totalPhysicalBalance,
@@ -429,9 +430,27 @@ export function AiCopilotDrawer({
       | 'reconcileUndo'
     >
   > {
-    // 1. Create new account/pocket first when included (supports pure create_account and mixed create_transactions + newAccount)
+    if (validated.intent === 'create_category' && validated.newCategory) {
+      if (!user) {
+        return { status: 'error', errorText: 'Sesi pengguna tidak ditemukan.' };
+      }
+      const { error: catErr } = await supabase.from('categories').insert({
+        user_id: user.id,
+        name: validated.newCategory.name,
+        type: validated.newCategory.categoryType,
+        icon: validated.newCategory.icon || 'tag',
+      });
+      if (catErr) {
+        return { status: 'error', errorText: catErr.message };
+      }
+      emitDataChanged();
+      return { status: 'executed' };
+    }
+
+    // 1. Create new account/Tabunganku first when included (supports pure create_account and mixed create_transactions + newAccount)
     let createdAccountInfo: CreatedAccountReceipt | undefined;
     let resolvedNewAccountId: string | null = null;
+    const preCreatedTxIds: string[] = [];
 
     if (validated.newAccount) {
       if (!user) {
@@ -445,10 +464,10 @@ export function AiCopilotDrawer({
             type: target.accountType,
             parent_account_id: target.parentAccountId,
             pocket_type: 'goal',
-            target_amount: target.targetAmount ?? 0,
+            target_amount: target.targetAmount,
             balance: 0,
             color: target.color,
-            icon: 'piggy-bank',
+            icon: target.icon || 'piggy-bank',
           }
         : {
             user_id: user.id,
@@ -470,16 +489,55 @@ export function AiCopilotDrawer({
       if (insertErr || !createdAcc?.id) {
         return {
           status: 'error',
-          errorText: insertErr?.message ?? 'Gagal membuat rekening baru.',
+          errorText: insertErr?.message ?? 'Gagal membuat rekening atau tabungan baru.',
         };
       }
 
       resolvedNewAccountId = createdAcc.id;
+      let projectedBal = target.isPocket ? 0 : target.initialBalance;
+
+      if (target.isPocket) {
+        await saveSavingsMeta(createdAcc.id, {
+          purposeLabel: target.purposeLabel || target.name,
+          icon: target.icon || 'piggy-bank',
+          targetDate: target.targetDate ?? null,
+        });
+
+        if (target.initialBalance > 0 && target.parentAccountId) {
+          const { data: allocTxId, error: allocErr } = await supabase.rpc('record_transaction', {
+            p_type: 'transfer',
+            p_amount: target.initialBalance,
+            p_account_id: target.parentAccountId,
+            p_to_account_id: createdAcc.id,
+            p_category_id: null,
+            p_is_operational: false,
+            p_note: `Alokasi Awal ${target.name}`,
+            p_transaction_date: new Date().toISOString(),
+            p_admin_fee: 0,
+            p_pass_through_expense: false,
+          });
+          if (allocErr || !allocTxId) {
+            await supabase
+              .from('accounts')
+              .delete()
+              .eq('id', createdAcc.id)
+              .eq('user_id', user.id);
+            await saveSavingsMeta(createdAcc.id, null);
+            return {
+              status: 'error',
+              errorText: allocErr?.message ?? 'Gagal mengalokasikan saldo awal tabungan.',
+            };
+          }
+          preCreatedTxIds.push(allocTxId);
+          projectedBal = target.initialBalance;
+        }
+      }
+
       createdAccountInfo = {
         id: createdAcc.id,
         name: target.name,
         isPocket: target.isPocket,
-        projectedBalance: target.isPocket ? 0 : target.initialBalance,
+        projectedBalance: projectedBal,
       };
     }
 
@@ -488,11 +546,15 @@ export function AiCopilotDrawer({
       (validated.intent === 'create_transactions' && validated.transactions.length === 0 && createdAccountInfo)
     ) {
       emitDataChanged();
-      return { status: 'executed', createdAccountInfo };
+      return {
+        status: 'executed',
+        createdAccountInfo,
+        ...(preCreatedTxIds.length > 0 ? { createdIds: preCreatedTxIds } : {}),
+      };
     }
 
     if (validated.intent === 'create_transactions') {
-      const createdIds: string[] = [];
+      const createdIds: string[] = [...preCreatedTxIds];
       let newAccProjectedBalance = createdAccountInfo?.projectedBalance ?? 0;
 
       for (const tx of validated.transactions) {
@@ -859,6 +921,7 @@ export function AiCopilotDrawer({
       const isMutationIntent =
         (validated.intent === 'create_transactions' && validated.transactions.length > 0) ||
         (validated.intent === 'create_account' && Boolean(validated.newAccount)) ||
+        (validated.intent === 'create_category' && Boolean(validated.newCategory)) ||
         (validated.intent === 'edit_transaction' &&
           validated.transactions.length > 0 &&
           Boolean(validated.editTarget)) ||
@@ -1229,42 +1292,51 @@ export function AiCopilotDrawer({
                         </div>
                       )}
 
-                    {/* Structured Transaction / Reconcile / New Account Card */}
+                    {/* Structured Transaction / Reconcile / New Account / New Category Card */}
                     {action &&
                       (action.result.transactions.length > 0 ||
                         Boolean(action.result.reconcileTarget) ||
-                        Boolean(action.result.newAccount)) && (
+                        Boolean(action.result.newAccount) ||
+                        Boolean(action.result.newCategory)) && (
                         <div className="w-full max-w-[96%] rounded-2xl bg-surface border border-hairline shadow-card p-3.5 space-y-2.5">
                           {/* Status Header */}
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[11px] font-semibold text-muted">
-                              {action.result.newAccount && action.result.transactions.length > 0
+                              {action.result.newCategory
                                 ? action.status === 'executed'
-                                  ? 'Rekening & Mutasi Tersimpan'
-                                  : action.status === 'undone'
-                                    ? 'Transaksi Dibatalkan (Undo)'
-                                    : action.status === 'cancelled'
-                                      ? 'Draf Dibatalkan'
-                                      : action.status === 'error'
-                                        ? 'Gagal Menyimpan'
-                                        : 'Konfirmasi Rekening & Transaksi'
-                                : action.result.newAccount
+                                  ? 'Kategori Baru Ditambahkan'
+                                  : action.status === 'cancelled'
+                                    ? 'Draf Dibatalkan'
+                                    : action.status === 'error'
+                                      ? 'Gagal Membuat Kategori'
+                                      : 'Konfirmasi Kategori Baru'
+                                : action.result.newAccount && action.result.transactions.length > 0
                                   ? action.status === 'executed'
-                                    ? `${action.result.newAccount.isPocket ? 'Pocket' : 'Rekening'} Dibuat`
-                                    : action.status === 'cancelled'
-                                      ? 'Draf Dibatalkan'
-                                      : action.status === 'error'
-                                        ? 'Gagal Membuat Akun'
-                                        : 'Konfirmasi Rekening / Pocket Baru'
-                                  : action.status === 'executed'
-                                    ? 'Tersimpan ke KasFlow'
+                                    ? 'Rekening & Mutasi Tersimpan'
                                     : action.status === 'undone'
-                                      ? 'Dibatalkan (Undo)'
+                                      ? 'Transaksi Dibatalkan (Undo)'
                                       : action.status === 'cancelled'
                                         ? 'Draf Dibatalkan'
                                         : action.status === 'error'
                                           ? 'Gagal Menyimpan'
-                                          : 'Konfirmasi Transaksi'}
+                                          : 'Konfirmasi Rekening & Transaksi'
+                                  : action.result.newAccount
+                                    ? action.status === 'executed'
+                                      ? `${action.result.newAccount.isPocket ? 'Tabunganku' : 'Rekening'} Dibuat`
+                                      : action.status === 'cancelled'
+                                        ? 'Draf Dibatalkan'
+                                        : action.status === 'error'
+                                          ? 'Gagal Membuat Akun'
+                                          : `Konfirmasi ${action.result.newAccount.isPocket ? 'Tabunganku' : 'Rekening'} Baru`
+                                    : action.status === 'executed'
+                                      ? 'Tersimpan ke KasFlow'
+                                      : action.status === 'undone'
+                                        ? 'Dibatalkan (Undo)'
+                                        : action.status === 'cancelled'
+                                          ? 'Draf Dibatalkan'
+                                          : action.status === 'error'
+                                            ? 'Gagal Menyimpan'
+                                            : 'Konfirmasi Transaksi'}
                             </span>
 
                             {action.status === 'executed' && (
@@ -1315,23 +1387,72 @@ export function AiCopilotDrawer({
                             </p>
                           )}
 
-                          {/* New Account / Pocket Row */}
+                          {/* New Category Row */}
+                          {action.result.newCategory && (
+                            <div className="rounded-xl bg-surface-alt border border-hairline p-3 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className="w-8 h-8 rounded-lg border flex items-center justify-center shrink-0"
+                                  style={{
+                                    color: action.result.newCategory.color,
+                                    borderColor: `${action.result.newCategory.color}40`,
+                                    backgroundColor: `${action.result.newCategory.color}14`,
+                                  }}
+                                >
+                                  <CategoryIcon name={action.result.newCategory.icon} className="w-4 h-4" />
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="text-xs font-semibold text-primary truncate">
+                                    {action.result.newCategory.name}
+                                  </p>
+                                  <p className="text-[10px] text-muted">
+                                    Kategori{' '}
+                                    {action.result.newCategory.categoryType === 'income'
+                                      ? 'Pemasukan'
+                                      : 'Pengeluaran'}
+                                  </p>
+                                </div>
+                              </div>
+                              <span className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-surface border border-hairline text-muted">
+                                {action.result.newCategory.categoryType === 'income'
+                                  ? 'Pemasukan'
+                                  : 'Pengeluaran'}
+                              </span>
+                            </div>
+                          )}
+
+                          {/* New Account / Tabunganku Row */}
                           {action.result.newAccount && (
                             <div className="rounded-xl bg-surface-alt border border-hairline p-3 space-y-2">
                               <div className="flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-2 min-w-0">
                                   <span
-                                    className="w-3 h-3 rounded-full shrink-0 border border-black/15"
-                                    style={{ backgroundColor: action.result.newAccount.color }}
-                                    aria-hidden="true"
-                                  />
-                                  <span className="text-xs font-semibold text-primary truncate">
-                                    {action.result.newAccount.name}
+                                    className="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0"
+                                    style={{
+                                      color: action.result.newAccount.color,
+                                      borderColor: `${action.result.newAccount.color}40`,
+                                      backgroundColor: `${action.result.newAccount.color}14`,
+                                    }}
+                                  >
+                                    <CategoryIcon
+                                      name={action.result.newAccount.icon || (action.result.newAccount.isPocket ? 'piggy-bank' : 'landmark')}
+                                      className="w-3.5 h-3.5"
+                                    />
                                   </span>
+                                  <div className="min-w-0">
+                                    <span className="block text-xs font-semibold text-primary truncate">
+                                      {action.result.newAccount.name}
+                                    </span>
+                                    {action.result.newAccount.purposeLabel && (
+                                      <span className="inline-block text-[10px] font-medium text-muted">
+                                        {action.result.newAccount.purposeLabel}
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
                                 <span className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-surface border border-hairline text-muted">
                                   {action.result.newAccount.isPocket
-                                    ? `Pocket · ${action.result.newAccount.parentAccountName ?? ''}`
+                                    ? `Tabunganku · ${action.result.newAccount.parentAccountName ?? ''}`
                                     : ACCOUNT_TYPE_LABELS[action.result.newAccount.accountType]}
                                 </span>
                               </div>
@@ -1339,26 +1460,44 @@ export function AiCopilotDrawer({
                               <div className="grid grid-cols-2 gap-2 pt-1.5 border-t border-hairline text-[11px]">
                                 <div>
                                   <span className="block text-muted">
-                                    {action.result.newAccount.isPocket ? 'Target' : 'Saldo Awal'}
+                                    {action.result.newAccount.isPocket ? 'Mode & Target' : 'Saldo Awal'}
                                   </span>
                                   <span className="font-mono tabular-nums font-semibold text-primary">
                                     {action.result.newAccount.isPocket
                                       ? action.result.newAccount.targetAmount
                                         ? formatIDR(action.result.newAccount.targetAmount)
-                                        : 'Tanpa Target'
+                                        : 'Bebas Target'
                                       : formatIDR(action.result.newAccount.initialBalance)}
                                   </span>
                                 </div>
                                 <div className="text-right">
-                                  <span className="block text-muted">Warna Aksen</span>
-                                  <span className="inline-flex items-center gap-1 font-mono text-primary">
-                                    <span
-                                      className="w-2.5 h-2.5 rounded-full inline-block"
-                                      style={{ backgroundColor: action.result.newAccount.color }}
-                                      aria-hidden="true"
-                                    />
-                                    {action.result.newAccount.color}
+                                  <span className="block text-muted">
+                                    {action.result.newAccount.isPocket &&
+                                    action.result.newAccount.initialBalance > 0
+                                      ? 'Alokasi Awal'
+                                      : action.result.newAccount.targetDate
+                                        ? 'Target Tanggal'
+                                        : 'Warna Aksen'}
                                   </span>
+                                  {action.result.newAccount.isPocket &&
+                                  action.result.newAccount.initialBalance > 0 ? (
+                                    <span className="font-mono tabular-nums font-semibold text-income">
+                                      {formatIDR(action.result.newAccount.initialBalance)}
+                                    </span>
+                                  ) : action.result.newAccount.targetDate ? (
+                                    <span className="font-mono text-primary">
+                                      {action.result.newAccount.targetDate}
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 font-mono text-primary">
+                                      <span
+                                        className="w-2.5 h-2.5 rounded-full inline-block"
+                                        style={{ backgroundColor: action.result.newAccount.color }}
+                                        aria-hidden="true"
+                                      />
+                                      {action.result.newAccount.color}
+                                    </span>
+                                  )}
                                 </div>
                               </div>
                             </div>
@@ -1488,7 +1627,7 @@ export function AiCopilotDrawer({
                                 <span>
                                   {action.result.transactions.length > 1
                                     ? 'Simpan Semua'
-                                    : action.result.newAccount
+                                    : action.result.newAccount || action.result.newCategory
                                       ? 'Buat Sekarang'
                                       : 'Simpan'}
                                 </span>
